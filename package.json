@@ -1,5 +1,5 @@
 {
-	"name": "task-decorator",
+	"name": "obsidian-task-focus",
 	"version": "0.1.0",
 	"description": "Add decorations for specific tasks, help you focus.",
 	"main": "main.js",

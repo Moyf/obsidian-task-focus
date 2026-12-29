@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Task Decorator is an Obsidian community plugin that adds visual decorations to tasks to help users focus. The plugin uses CodeMirror 6 decorations to highlight a configurable number of tasks and fade/blur the rest.
+Task Focus is an Obsidian community plugin that adds visual decorations to tasks to help users focus. The plugin uses CodeMirror 6 decorations to highlight a configurable number of tasks and fade/blur the rest.
 
 ## Core Features
 
@@ -133,7 +133,7 @@ The plugin has two main settings:
 ## User Interface
 
 ### Settings Tab
-Located in **Settings → Community plugins → Task Decorator**
+Located in **Settings → Community plugins → Task Focus**
 - Toggle switch for enabling/disabling task fade
 - Text input for configuring the number of highlighted tasks
 

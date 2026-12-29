@@ -84,7 +84,7 @@ export default class DecoratorPlugin extends Plugin {
 				this.updateStatusBarItem();
 				this.settingsTab?.refreshCommittedSettings();
 			} catch (error) {
-				console.error('Task Decorator settings saved, but refresh failed:', error);
+				console.error('Task Focus settings saved, but refresh failed:', error);
 			}
 		});
 		// A failed write must not block the next independent update or retry.

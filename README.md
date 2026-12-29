@@ -1,6 +1,8 @@
-# Task Decorator
+# Task Focus
 
 A focused task management plugin for Obsidian that adds visual decorations to help you concentrate on what matters.
+
+Formerly Task Decorator in [Moyf/add-decorations](https://github.com/Moyf/add-decorations). This standalone repository preserves the original plugin ID `task-decorator`, settings and CSS selectors for compatibility with existing installs.
 
 ## Features
 

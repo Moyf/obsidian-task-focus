@@ -21,8 +21,8 @@ export const DEFAULT_SETTINGS: DecoratorPluginSettings = {
 	displayTaskNumber: 3,
 	enableTaskFade: true,
 	taskScope: 'heading',
-	scopeProperty: 'task-focus-scope',
-	limitProperty: 'task-focus-limit',
+	scopeProperty: 'task_scope',
+	limitProperty: 'task_limit',
 	highlightFirstTask: true,
 	fadeLastTask: true,
 	metadataProperty: 'reveal_tasks',
@@ -71,10 +71,18 @@ export function savedSettingsRecord(value: unknown): Record<string, unknown> {
 /** Old or malformed saved preferences must not disable the task counter accidentally. */
 export function normalizeSettings(value: unknown): DecoratorPluginSettings {
 	const stored = savedSettingsRecord(value);
-	const properties = parsePropertyNames(
-		typeof stored.scopeProperty === 'string' ? stored.scopeProperty : '',
-		typeof stored.limitProperty === 'string' ? stored.limitProperty : '',
-	) ?? { scopeProperty: DEFAULT_SETTINGS.scopeProperty, limitProperty: DEFAULT_SETTINGS.limitProperty };
+	const scope = typeof stored.scopeProperty === 'string' ? stored.scopeProperty.trim() : '';
+	const limit = typeof stored.limitProperty === 'string' ? stored.limitProperty.trim() : '';
+	// A valid partial preference from a preview may use the other field's new
+	// default as its explicit key. Keep that key and fall back to the previous
+	// default only for the missing/blank counterpart. Two explicit duplicate
+	// keys remain invalid; the UI's atomic Apply validation is unchanged.
+	const properties = parsePropertyNames(scope, limit)
+		?? (!limit && scope.toLowerCase() === DEFAULT_SETTINGS.limitProperty.toLowerCase()
+			? parsePropertyNames(scope, 'task-focus-limit') : null)
+		?? (!scope && limit.toLowerCase() === DEFAULT_SETTINGS.scopeProperty.toLowerCase()
+			? parsePropertyNames('task-focus-scope', limit) : null)
+		?? { scopeProperty: DEFAULT_SETTINGS.scopeProperty, limitProperty: DEFAULT_SETTINGS.limitProperty };
 	return {
 		displayTaskNumber: isTaskLimit(stored.displayTaskNumber) ? stored.displayTaskNumber : DEFAULT_SETTINGS.displayTaskNumber,
 		enableTaskFade: typeof stored.enableTaskFade === 'boolean'

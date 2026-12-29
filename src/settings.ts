@@ -30,34 +30,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 		this.syncCommittedControls = [];
 		const { containerEl } = this;
 		containerEl.empty();
-		const appearance = createSettingSection(containerEl, t('appearanceGroup'));
-
-		appearance()
-			.setName(t('fadeName'))
-			.setDesc(t('fadeDesc'))
-			.addToggle(toggle => {
-				let revision = 0;
-				let pending = false;
-				this.syncCommittedControls.push(() => {
-					if (!pending) toggle.setValue(this.plugin.settings.enableTaskFade);
-				});
-				toggle.setValue(this.plugin.settings.enableTaskFade).onChange(async (value) => {
-					const current = ++revision;
-					pending = true;
-					try {
-						await this.plugin.saveSettings({ enableTaskFade: value });
-					} catch {
-						if (current !== revision) return;
-						toggle.setValue(this.plugin.settings.enableTaskFade);
-						new Notice(t('fadeSaveFailed'));
-					} finally {
-						if (current === revision) {
-							pending = false;
-							toggle.setValue(this.plugin.settings.enableTaskFade);
-						}
-					}
-				});
-			});
+		const appearance = createSettingSection(containerEl);
 
 		const countSetting = appearance()
 			.setName(t('countName'))
@@ -161,11 +134,38 @@ export class DecorationSettingTab extends PluginSettingTab {
 						}
 					});
 			});
+		appearance()
+			.setName(t('fadeName'))
+			.setDesc(t('fadeDesc'))
+			.addToggle(toggle => {
+				let revision = 0;
+				let pending = false;
+				this.syncCommittedControls.push(() => {
+					if (!pending) toggle.setValue(this.plugin.settings.enableTaskFade);
+				});
+				toggle.setValue(this.plugin.settings.enableTaskFade).onChange(async (value) => {
+					const current = ++revision;
+					pending = true;
+					try {
+						await this.plugin.saveSettings({ enableTaskFade: value });
+					} catch {
+						if (current !== revision) return;
+						toggle.setValue(this.plugin.settings.enableTaskFade);
+						new Notice(t('fadeSaveFailed'));
+					} finally {
+						if (current === revision) {
+							pending = false;
+							toggle.setValue(this.plugin.settings.enableTaskFade);
+						}
+					}
+				});
+			});
+
 		addAppearanceControls(appearance, this.plugin, this.syncCommittedControls);
-		const properties = createSettingSection(containerEl, t('propertiesGroup'));
-		addPropertyControls(properties, this.plugin, this.syncCommittedControls);
 		const reveal = createSettingSection(containerEl, t('revealGroup'));
 		addRevealControls(reveal, this.plugin, this.syncCommittedControls);
+		const properties = createSettingSection(containerEl, t('propertiesGroup'));
+		addPropertyControls(properties, this.plugin, this.syncCommittedControls);
 
 	}
 }

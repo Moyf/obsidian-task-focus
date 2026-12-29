@@ -16,7 +16,7 @@ const result = await build({
     },
   }],
 });
-const defaults = { taskScope: 'heading', scopeProperty: 'task-focus-scope', limitProperty: 'task-focus-limit',
+const defaults = { taskScope: 'heading', scopeProperty: 'task_scope', limitProperty: 'task_limit',
   highlightFirstTask: true, fadeLastTask: true, metadataProperty: 'reveal_tasks', metadataValue: true };
 const { default: DecoratorPlugin, catalogs } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
 
@@ -303,5 +303,77 @@ test('command names and status bar labels localize without changing command IDs 
     else globalThis.testLanguage = oldLanguage;
     if (oldNotices === undefined) delete globalThis.testRuntimeNotices;
     else globalThis.testRuntimeNotices = oldNotices;
+  }
+});
+
+test('loading old explicit property names does not auto-save, and later writes preserve them across restart', async () => {
+  const original = { scopeProperty: 'task-focus-scope', limitProperty: 'task_scope', taskScope: 'note',
+    displayTaskNumber: 4, unknown: { preserve: true } };
+  let disk = structuredClone(original);
+  const writes = [];
+  const plugin = new DecoratorPlugin();
+  plugin.loadData = async () => structuredClone(disk);
+  plugin.saveData = async payload => { writes.push(payload); disk = structuredClone(payload); };
+  plugin.reloadTaskMarkerExtension = () => {};
+  await plugin.loadSettings();
+  assert.equal(writes.length, 0);
+  assert.equal(plugin.settings.scopeProperty, original.scopeProperty);
+  assert.equal(plugin.settings.limitProperty, original.limitProperty);
+  await plugin.saveSettings({displayTaskNumber:5});
+  assert.equal(writes.length, 1);
+  assert.equal(disk.scopeProperty, original.scopeProperty);
+  assert.equal(disk.limitProperty, original.limitProperty);
+  assert.deepEqual(disk.unknown, original.unknown);
+  await assert.rejects(plugin.saveSettings({scopeProperty: 'TASK_SCOPE'}), /duplicate/);
+  assert.equal(writes.length, 1);
+  const reopened = new DecoratorPlugin();
+  reopened.loadData = async () => structuredClone(disk);
+  reopened.saveData = async payload => { writes.push(payload); disk = structuredClone(payload); };
+  reopened.reloadTaskMarkerExtension = () => {};
+  await reopened.loadSettings();
+  assert.equal(writes.length, 1);
+  assert.equal(reopened.settings.scopeProperty, original.scopeProperty);
+  assert.equal(reopened.settings.limitProperty, original.limitProperty);
+  await reopened.saveSettings({scopeProperty:'',limitProperty:''});
+  assert.equal(disk.scopeProperty, 'task_scope');
+  assert.equal(disk.limitProperty, 'task_limit');
+  assert.deepEqual(disk.unknown, original.unknown);
+});
+
+test('partial historical default collisions neither auto-save nor lose the custom key on unrelated save or restart', async () => {
+  for (const [original, scopeProperty, limitProperty] of [
+    [{scopeProperty:'task_limit'},'task_limit','task-focus-limit'],
+    [{scopeProperty:'TASK_LIMIT',limitProperty:' '},'TASK_LIMIT','task-focus-limit'],
+    [{limitProperty:'task_scope'},'task-focus-scope','task_scope'],
+    [{scopeProperty:' ',limitProperty:'TASK_SCOPE'},'task-focus-scope','TASK_SCOPE'],
+  ]) {
+    let disk = {...original, unknown: {keep: true}};
+    const writes = [];
+    const makePlugin = () => {
+      const plugin = new DecoratorPlugin();
+      plugin.loadData = async () => structuredClone(disk);
+      plugin.saveData = async payload => {writes.push(payload); disk = structuredClone(payload);};
+      plugin.reloadTaskMarkerExtension = () => {};
+      return plugin;
+    };
+    const plugin = makePlugin();
+    await plugin.loadSettings();
+    assert.equal(writes.length,0);
+    assert.deepEqual(disk,{...original,unknown:{keep:true}});
+    assert.equal(plugin.settings.scopeProperty,scopeProperty);
+    assert.equal(plugin.settings.limitProperty,limitProperty);
+    await plugin.saveSettings({displayTaskNumber:7});
+    assert.equal(writes.length,1);
+    assert.equal(disk.scopeProperty,scopeProperty);
+    assert.equal(disk.limitProperty,limitProperty);
+    assert.deepEqual(disk.unknown,{keep:true});
+    const reopened = makePlugin();
+    await reopened.loadSettings();
+    assert.equal(writes.length,1);
+    assert.equal(reopened.settings.scopeProperty,scopeProperty);
+    assert.equal(reopened.settings.limitProperty,limitProperty);
+    assert.equal(reopened.settings.displayTaskNumber,7);
+    await assert.rejects(reopened.saveSettings({scopeProperty:limitProperty.toUpperCase()}),/duplicate/);
+    assert.equal(writes.length,1,'explicit duplicate Apply remains rejected');
   }
 });

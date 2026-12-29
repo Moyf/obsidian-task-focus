@@ -9,7 +9,8 @@ import {
   ViewPlugin,
   ViewUpdate,
 } from '@codemirror/view';
-import type { DecoratorPluginSettings } from '../settings';
+import { DEFAULT_SETTINGS, effectiveTaskSettings, sameDisplaySettings, type DecoratorPluginSettings, type TaskDisplaySettings } from '../settings-values';
+import type { NoteSettingsSource } from './noteSettingsSource';
 import { TaskMarkerIndex, visibleLastLine } from './taskMarkerIndex';
 
 class TaskMarkerPlugin implements PluginValue {
@@ -18,21 +19,31 @@ class TaskMarkerPlugin implements PluginValue {
   private timer: number | undefined;
   private continuation = false;
   private parseAttempts = 0;
-  private numberLimit: number;
-  private fade: boolean;
+  private effective: TaskDisplaySettings;
+  private metadataTimer: number | undefined;
+  private unsubscribe?: () => void;
 
-  constructor(view: EditorView, private readonly settingsRef: { current: DecoratorPluginSettings }) {
-    this.numberLimit = settingsRef.current.displayTaskNumber;
-    this.fade = settingsRef.current.enableTaskFade;
+  constructor(view: EditorView, private readonly settingsRef: { current: DecoratorPluginSettings },
+      private readonly noteSource?: NoteSettingsSource) {
+    this.effective = this.readSettings(view);
     this.decorations = this.buildDecorations(view);
+    this.unsubscribe = this.noteSource?.subscribe(view, () => {
+      if (this.metadataTimer !== undefined) return;
+      this.metadataTimer = window.setTimeout(() => {
+        this.metadataTimer = undefined;
+        if (!sameDisplaySettings(this.effective, this.readSettings(view))) view.dispatch({});
+      }, 0);
+    });
+  }
+
+  private readSettings(view: EditorView): TaskDisplaySettings {
+    return effectiveTaskSettings(this.settingsRef.current, this.noteSource?.frontmatter(view));
   }
 
   update(update: ViewUpdate) {
-    const settings = this.settingsRef.current;
-    const settingsChanged = this.numberLimit !== settings.displayTaskNumber
-      || this.fade !== settings.enableTaskFade;
-    this.numberLimit = settings.displayTaskNumber;
-    this.fade = settings.enableTaskFade;
+    const settings = this.readSettings(update.view);
+    const settingsChanged = !sameDisplaySettings(this.effective, settings);
+    this.effective = settings;
     if (update.docChanged || update.viewportChanged) this.parseAttempts = 0;
     let changedLine: number | undefined;
     if (update.docChanged) {
@@ -54,6 +65,8 @@ class TaskMarkerPlugin implements PluginValue {
 
   destroy() {
     if (this.timer !== undefined) window.clearTimeout(this.timer);
+    if (this.metadataTimer !== undefined) window.clearTimeout(this.metadataTimer);
+    this.unsubscribe?.();
   }
 
   private scheduleMore(view: EditorView) {
@@ -89,7 +102,7 @@ class TaskMarkerPlugin implements PluginValue {
     this.index.refresh(view.state, wanted, changedLine, reconfigured);
     if (this.index.throughLine < wanted) this.scheduleMore(view);
     const builder = new RangeSetBuilder<Decoration>();
-    for (const mark of this.index.marks(view.state, view.visibleRanges, this.settingsRef.current)) {
+    for (const mark of this.index.marks(view.state, view.visibleRanges, this.effective)) {
       builder.add(mark.from, mark.to, Decoration.mark({ class: mark.className }));
     }
     return builder.finish();
@@ -100,16 +113,16 @@ const pluginSpec: PluginSpec<TaskMarkerPlugin> = {
   decorations: (value: TaskMarkerPlugin) => value.decorations,
 };
 
-export function createTaskMarkerPlugin(settingsRef: { current: DecoratorPluginSettings }) {
+export function createTaskMarkerPlugin(settingsRef: { current: DecoratorPluginSettings }, noteSource?: NoteSettingsSource) {
   return ViewPlugin.fromClass(
     class extends TaskMarkerPlugin {
       constructor(view: EditorView) {
-        super(view, settingsRef);
+        super(view, settingsRef, noteSource);
       }
     },
     pluginSpec
   );
 }
 
-const defaultSettings = { current: { displayTaskNumber: 3, enableTaskFade: false } };
+const defaultSettings = { current: { ...DEFAULT_SETTINGS, enableTaskFade: false } };
 export const taskMarkerPlugin = createTaskMarkerPlugin(defaultSettings);

@@ -1,6 +1,8 @@
 import { Notice, Plugin, setIcon } from 'obsidian';
 import { normalizeSettings, DecoratorPluginSettings, DecorationSettingTab } from './settings';
 import { createTaskMarkerPlugin } from './plugins/taskMarkerPlugin';
+import { createNoteSettingsSource } from './plugins/noteSettingsSource';
+import { parsePropertyNames, sameSettings } from './settings-values';
 
 export default class DecoratorPlugin extends Plugin {
 	settings: DecoratorPluginSettings;
@@ -73,8 +75,10 @@ export default class DecoratorPlugin extends Plugin {
 	saveSettings(update: Partial<DecoratorPluginSettings> | ((previous: Readonly<DecoratorPluginSettings>) => Partial<DecoratorPluginSettings>)): Promise<void> {
 		const change = typeof update === 'function' ? update : { ...update };
 		const write = this.saveQueue.then(async () => {
-			const next = normalizeSettings({ ...this.settings, ...(typeof change === 'function' ? change(this.settings) : change) });
-			if (next.displayTaskNumber === this.settings.displayTaskNumber && next.enableTaskFade === this.settings.enableTaskFade) return;
+			const candidate = { ...this.settings, ...(typeof change === 'function' ? change(this.settings) : change) };
+			if (!parsePropertyNames(candidate.scopeProperty, candidate.limitProperty)) throw new Error('Invalid or duplicate property names.');
+			const next = normalizeSettings(candidate);
+			if (sameSettings(next, this.settings)) return;
 			await this.saveData(next);
 			this.settings = next;
 			if (this.disposed) return;
@@ -103,7 +107,7 @@ export default class DecoratorPlugin extends Plugin {
 	loadTaskMarkerExtension() {
 		this.disposed = false;
 		this.sharedSettings.current = { ...this.settings };
-		this.taskMarkerExtensions.splice(0, this.taskMarkerExtensions.length, createTaskMarkerPlugin(this.sharedSettings));
+		this.taskMarkerExtensions.splice(0, this.taskMarkerExtensions.length, createTaskMarkerPlugin(this.sharedSettings, createNoteSettingsSource(this.app)));
 		// Obsidian retains the array so it can be reconfigured without touching note text.
 		this.registerEditorExtension(this.taskMarkerExtensions);
 	}
@@ -116,7 +120,7 @@ export default class DecoratorPlugin extends Plugin {
 		// editors, so do this once, without rewriting their documents or selections.
 		this.refreshTimer = window.setTimeout(() => {
 			this.refreshTimer = null;
-			this.taskMarkerExtensions.splice(0, this.taskMarkerExtensions.length, createTaskMarkerPlugin(this.sharedSettings));
+			this.taskMarkerExtensions.splice(0, this.taskMarkerExtensions.length, createTaskMarkerPlugin(this.sharedSettings, createNoteSettingsSource(this.app)));
 			this.app.workspace.updateOptions();
 		}, 100);
 	}

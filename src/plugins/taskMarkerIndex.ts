@@ -1,7 +1,7 @@
 import { language, syntaxTree, ensureSyntaxTree, StreamLanguage, type Language } from '@codemirror/language';
 import type { EditorState, Text } from '@codemirror/state';
 import type { Tree } from '@lezer/common';
-import type { DecoratorPluginSettings } from '../settings';
+import type { TaskDisplaySettings } from '../settings-values';
 
 type Kind = 'header' | 'task' | 'list';
 interface Span { from: number; to: number }
@@ -9,6 +9,7 @@ interface SemanticLine { kind: Kind; ranges: Span[] }
 
 interface TaskAncestor {
   ordinal: number;
+  noteOrdinal: number;
   hasContent: boolean;
   completedChain: boolean;
   parent: TaskAncestor | null;
@@ -21,6 +22,7 @@ interface ListFrame {
 interface Entry extends SemanticLine {
   line: number;
   ordinal: number;
+  noteOrdinal: number;
   hasContent: boolean;
   ancestor: TaskAncestor | null;
   frame: ListFrame | null;
@@ -81,20 +83,22 @@ export function visibleLastLine(state: EditorState, ranges: readonly Span[]): nu
   return state.doc.lineAt(Math.min(end, state.doc.length)).number;
 }
 
-function classFor(entry: Entry, settings: DecoratorPluginSettings): string {
+function classFor(entry: Entry, settings: TaskDisplaySettings): string {
   const classes: string[] = [];
-  const { displayTaskNumber: limit, enableTaskFade } = settings;
+  const { displayTaskNumber: limit, enableTaskFade, taskScope } = settings;
+  const ordinal = (task: { ordinal: number; noteOrdinal: number }) =>
+    taskScope === 'note' ? task.noteOrdinal : task.ordinal;
   if (entry.kind === 'task') {
-    if (entry.ordinal <= limit && entry.hasContent) {
-      classes.push('task-marker-highlight', 'task-num-' + String(entry.ordinal));
-      if (entry.ordinal === limit) classes.push('task-num-last');
-    } else if (entry.ordinal > limit && enableTaskFade) classes.push('task-marker-fade');
+    if (ordinal(entry) <= limit && entry.hasContent) {
+      classes.push('task-marker-highlight', 'task-num-' + String(ordinal(entry)));
+      if (ordinal(entry) === limit) classes.push('task-num-last');
+    } else if (ordinal(entry) > limit && enableTaskFade) classes.push('task-marker-fade');
     if (entry.ancestor?.completedChain) classes.push('completed-task-child');
   } else if (entry.kind === 'list') {
     if (entry.ancestor?.completedChain) classes.push('completed-task-child-list');
-    if (entry.ancestor && entry.ancestor.ordinal > limit && enableTaskFade) classes.push('task-marker-fade-child');
+    if (entry.ancestor && ordinal(entry.ancestor) > limit && enableTaskFade) classes.push('task-marker-fade-child');
     for (let parent = entry.ancestor; parent; parent = parent.parent) {
-      if (parent.ordinal === limit && parent.hasContent) {
+      if (ordinal(parent) === limit && parent.hasContent) {
         classes.push('task-num-last-child');
         break;
       }
@@ -195,12 +199,13 @@ export class TaskMarkerIndex {
 
     const last = this.entries[this.entries.length - 1];
     let count = last?.ordinal ?? 0;
+    let noteCount = last?.noteOrdinal ?? 0;
     let frame = last?.frame ?? null;
     for (const [line, row] of [...lines].sort((a, b) => a[0] - b[0])) {
       if (row.kind === 'header') {
         count = 0;
         frame = null;
-        this.entries.push({ ...row, line, ordinal: count, hasContent: false, ancestor: null, frame });
+        this.entries.push({ ...row, line, ordinal: count, noteOrdinal: noteCount, hasContent: false, ancestor: null, frame });
         continue;
       }
       const text = state.doc.line(line).text;
@@ -213,11 +218,12 @@ export class TaskMarkerIndex {
       let task = ancestor;
       if (row.kind === 'task') {
         count++;
-        task = { ordinal: count, hasContent, parent: ancestor,
+        noteCount++;
+        task = { ordinal: count, noteOrdinal: noteCount, hasContent, parent: ancestor,
           completedChain: completed || !!ancestor?.completedChain };
       }
       frame = { indent, task, parent: frame };
-      this.entries.push({ ...row, ranges: mergeSpans(row.ranges), line, ordinal: count, hasContent, ancestor, frame });
+      this.entries.push({ ...row, ranges: mergeSpans(row.ranges), line, ordinal: count, noteOrdinal: noteCount, hasContent, ancestor, frame });
     }
     this.indexedThrough = through;
     const scanned = through - start + 1;
@@ -234,7 +240,7 @@ export class TaskMarkerIndex {
     return scanned;
   }
 
-  marks(state: EditorState, ranges: readonly Span[], settings: DecoratorPluginSettings): (Span & { className: string })[] {
+  marks(state: EditorState, ranges: readonly Span[], settings: TaskDisplaySettings): (Span & { className: string })[] {
     const result: (Span & { className: string })[] = [];
     let previous = -1;
     for (const { from, to } of ranges) {

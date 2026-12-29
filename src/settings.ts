@@ -1,6 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
 import type DecoratorPlugin from './main';
-import { parseDisplayTaskNumber } from './settings-values';
+import { isTaskScope, parseDisplayTaskNumber } from './settings-values';
+import { addPropertyControls } from './property-settings-ui';
 
 export { DEFAULT_SETTINGS, normalizeSettings } from './settings-values';
 export type { DecoratorPluginSettings } from './settings-values';
@@ -15,7 +16,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 	}
 
 	refreshCommittedSettings(): void {
-		this.syncCommittedControls.forEach(sync => sync());
+		this.syncCommittedControls.forEach(sync => { sync(); });
 	}
 
 	hide(): void {
@@ -55,14 +56,14 @@ export class DecorationSettingTab extends PluginSettingTab {
 			});
 
 		const countSetting = new Setting(containerEl)
-			.setName('Tasks to emphasize per heading')
-			.setDesc('Tasks beyond the limit are faded, not hidden. Press Enter or leave the field to apply.');
+			.setName('Tasks to emphasize')
+			.setDesc('Uses the scope below; leave the field to apply the limit.');
 
 		countSetting.addText(text => {
 			text.setPlaceholder('3').setValue(String(this.plugin.settings.displayTaskNumber));
 			const input = text.inputEl;
 			input.inputMode = 'numeric';
-			input.setAttribute('aria-label', 'Tasks to emphasize per heading');
+			input.setAttribute('aria-label', 'Tasks to emphasize');
 			const feedback = countSetting.descEl.createDiv();
 			feedback.setAttribute('role', 'status');
 			feedback.setAttribute('aria-live', 'polite');
@@ -76,7 +77,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 				const count = parseDisplayTaskNumber(input.value);
 				input.setAttribute('aria-invalid', String(count === null));
 				const message = count === null
-					? `Enter a positive whole number. Still using ${this.plugin.settings.displayTaskNumber}.`
+					? `Enter a positive whole number. Still using ${String(this.plugin.settings.displayTaskNumber)}.`
 					: count === failedCount
 						? 'The task limit could not be saved. Press Enter or leave the field to retry.'
 						: count === pendingCount
@@ -130,5 +131,33 @@ export class DecorationSettingTab extends PluginSettingTab {
 				}
 			});
 		});
+		new Setting(containerEl)
+			.setName('Task emphasis scope')
+			.setDesc('Restart the count at each heading, or count tasks across the whole note.')
+			.addDropdown(dropdown => {
+				let revision = 0;
+				let pending = false;
+				this.syncCommittedControls.push(() => {
+					if (!pending) dropdown.setValue(this.plugin.settings.taskScope);
+				});
+				dropdown.addOption('heading', 'Per heading').addOption('note', 'Whole note')
+					.setValue(this.plugin.settings.taskScope).onChange(async value => {
+						if (!isTaskScope(value)) return;
+						const current = ++revision;
+						pending = true;
+						try {
+							await this.plugin.saveSettings({ taskScope: value });
+						} catch {
+							if (current === revision) new Notice('Could not save the task scope.');
+						} finally {
+							if (current === revision) {
+								pending = false;
+								dropdown.setValue(this.plugin.settings.taskScope);
+							}
+						}
+					});
+			});
+		addPropertyControls(containerEl, this.plugin, this.syncCommittedControls);
+
 	}
 }

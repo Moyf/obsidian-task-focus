@@ -1,4 +1,4 @@
-import { normalizeHexColor, type TaskDisplaySettings } from '../settings-values';
+import { normalizeColor, type TaskDisplaySettings } from '../settings-values';
 
 /**
  * The default does not emit styles: the stock or user-customized stylesheet
@@ -9,15 +9,18 @@ export function firstTaskStyle(settings: TaskDisplaySettings): string {
 	if (!settings.highlightFirstTask) return '';
 	const declarations: string[] = [];
 	if (settings.firstTaskTextColorEnabled) {
-		declarations.push('color:' + (normalizeHexColor(settings.firstTaskTextColor) ?? 'var(--text-accent)') + ' !important');
+		declarations.push('color:' + (normalizeColor(settings.firstTaskTextColor) ?? 'var(--text-accent)') + ' !important');
 	}
 	if (!settings.firstTaskBackgroundEnabled) {
 		declarations.push('background-color:transparent !important');
 	} else {
-		const color = normalizeHexColor(settings.firstTaskBackgroundColor);
+		let color = normalizeColor(settings.firstTaskBackgroundColor);
+		if (settings.backgroundOpacity != null) {
+			const base = color ?? 'var(--task-focus-background, #e7946d)';
+			color = 'color-mix(in srgb, ' + base + ' ' + String(settings.backgroundOpacity) + '%, transparent)';
+		}
 		if (color) declarations.push('background-color:' + color + ' !important');
 	}
 	if (settings.firstTaskBold) declarations.push('font-weight:bold');
-	if (settings.firstTaskUnderline) declarations.push('text-decoration-line:underline');
 	return declarations.join(';');
 }

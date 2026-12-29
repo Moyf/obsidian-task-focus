@@ -54,3 +54,106 @@
     opacity: 0.8;
     filter: none;
 }
+
+/* Task Focus controls */
+.task-focus-settings {
+    container-type: inline-size;
+}
+
+.task-focus-settings .task-focus-properties {
+    padding-block-start: var(--size-4-5, 20px);
+}
+
+.task-focus-settings .setting-item-control {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: var(--size-4-2, 8px);
+}
+
+.task-focus-settings .setting-item-control input[type="text"] {
+    width: 15em;
+    max-width: 100%;
+}
+
+.task-focus-settings input[aria-invalid="true"] {
+    border-color: var(--text-error);
+}
+
+.task-focus-settings .setting-item-control:has(input[type="color"]) {
+    flex: 1 1 22em;
+}
+
+.task-focus-settings .setting-item-control:has(input[type="color"]) input[type="text"] {
+    flex: 1 1 9em;
+    min-width: 0;
+}
+
+/* Keep a single live percentage on hosts that also inject a raw value. */
+.task-focus-settings .setting-item-control:has(.task-focus-percent) .slider-value {
+    display: none;
+}
+
+.task-focus-settings .setting-item-control input[type="range"] {
+    width: clamp(80px, 24cqi, 140px);
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.task-focus-settings .task-focus-percent {
+    min-width: 4ch;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+
+.task-focus-settings .setting-group:has(.setting-item[hidden]):not(:has(.setting-item:not([hidden], .setting-item-heading))) {
+    display: none;
+}
+
+.task-focus-settings .setting-item-control input[type="number"] {
+    width: 5.5em;
+    min-width: 0;
+    text-align: end;
+}
+
+.task-focus-settings .setting-item:has(input[type="number"], select) {
+    flex-direction: row;
+    align-items: center;
+}
+
+.task-focus-settings .setting-item-control:has(input[type="number"], select) {
+    flex: 0 0 auto;
+    width: auto;
+    justify-content: flex-end;
+}
+
+@container (max-width: 360px) {
+    .task-focus-settings .setting-item:has(input[type="range"]) {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--size-4-2, 8px);
+    }
+}
+
+@container (max-width: 540px) {
+    .task-focus-settings .setting-item:has(input[type="text"]) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--size-4-2, 8px);
+    }
+    .task-focus-settings .setting-item .setting-item-control:has(input[type="text"]) {
+        flex: 0 0 auto;
+        justify-content: flex-start;
+        width: 100%;
+    }
+}
+
+.cm-editor .task-focus-dim,
+.cm-editor .task-marker-highlight.task-num-last.task-focus-dim {
+    opacity: var(--task-focus-opacity);
+}
+
+.cm-editor .HyperMD-task-line:hover .task-marker-fade.task-focus-dim,
+.cm-editor .cm-active .task-marker-fade.task-focus-dim,
+.cm-editor .task-marker-fade-child.task-focus-dim:hover {
+    opacity: max(0.8, var(--task-focus-opacity));
+}

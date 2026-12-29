@@ -19,7 +19,7 @@ const { outputFiles } = await build({
 				contents: `
 					class Element extends EventTarget {
 						value = ''; attributes = new Map(); children = []; hidden = false; textContent = ''; style = {};
-						createDiv() { const child = new Element(); this.children.push(child); return child; }
+						createSpan() { return this.createDiv(); } createDiv() { const child = new Element(); this.children.push(child); return child; }
 						setAttribute(name, value) { this.attributes.set(name, value); }
 						empty() { this.children = []; }
 					}
@@ -27,10 +27,14 @@ const { outputFiles } = await build({
 					export function requireApiVersion() { return ${mode === 'modern'}; }
 					export class Notice { constructor(message) { globalThis.testNotices.push(message); } }
 					export class Setting {
-						constructor(container) { container.children.push(this); this.nameEl = new Element(); this.descEl = new Element(); this.settingEl = new Element(); }
+						constructor(container) { container.children.push(this); this.controlEl = new Element(); this.nameEl = new Element(); this.descEl = new Element(); this.settingEl = new Element(); }
 						setHeading() { this.heading = true; return this; }
 						setName(name) { this.name = name; return this; }
 						setDesc(desc) { this.desc = desc; return this; }
+						addSlider(callback) {
+							this.slider = {sliderEl:new Element(),setLimits(){return this;},setValue(value){this.value=value;return this;},onChange(fn){this.change=fn;}};
+							callback(this.slider); return this;
+						}
 						addToggle(callback) {
 							this.toggle = {
 								setValue(value) { this.value = value; return this; },
@@ -46,6 +50,10 @@ const { outputFiles } = await build({
 								onChange(callback) { this.change = callback; return this; },
 							};
 							callback(this.dropdown); return this;
+						}
+						addExtraButton(callback) {
+							this.button = { setIcon(icon){this.icon=icon;return this;},setTooltip(label){this.label=label;return this;},onClick(fn){this.click=fn;} };
+							callback(this.button); return this;
 						}
 						addButton(callback) {
 							this.button = {
@@ -94,7 +102,7 @@ const test = (name, fn) => nodeTest(name + ' (' + mode + ')', fn);
 
 function fixture(initial = {}) {
 	globalThis.testNotices = [];
-	const containerEl = { children: [], empty() { this.children = []; }, createDiv() { const wrapper = {wrapper:true, children:[], hidden:false, style:{}}; this.children.push(wrapper); return wrapper; } };
+	const containerEl = { addClass() {}, children: [], empty() { this.children = []; }, createDiv() { const wrapper = {wrapper:true, children:[], hidden:false, style:{}}; this.children.push(wrapper); return wrapper; } };
 	const plugin = {
 		settings: {...DEFAULT_SETTINGS, ...initial},
 		saves: [],
@@ -111,7 +119,7 @@ function fixture(initial = {}) {
 	plugin.tab = tab;
 	tab.display();
 	const all = rows(containerEl);
-	const count = all[0], fade = all[2];
+	const count = all[0], fade = all[4];
 	return { plugin, tab, containerEl, fade, count, input: count.input, feedback: count.descEl.children[0] };
 }
 function type(input, value) {
@@ -354,20 +362,22 @@ test('legacy control failure keeps reveal draft retryable, switches revert, unre
 test('native sections or accessible legacy headings group every control exactly once', () => {
   const { containerEl, tab } = fixture();
   const expected = [
-    [undefined, ['Tasks to focus on', 'Task focus scope', 'Blur tasks beyond the limit',
-      'Emphasize first task', 'Use text color', 'First task text color', 'Use background color', 'First task background color',
-      'Bold first task', 'Underline first task', 'Fade last focused task', 'Customize note properties']],
+    [undefined, ['Tasks to focus on', 'Task focus scope', 'Emphasize first task', 'Fade last focused task', 'Blur tasks beyond the limit']],
+    ['Custom styles', [
+      'Use text color', 'First task text color', 'Use background color', 'First task background color',
+      'Background opacity', 'Bold first task', 'Last focused task opacity', 'Blurred task opacity']],
+    ['Note properties', ['Customize note properties']],
     ['Reveal all task properties', ['Reveal all property name', 'Reveal all property value', 'Save reveal settings']],
     ['Task settings properties', ['Scope property name', 'Limit property name', 'Save property names']],
   ];
   function verify() {
     if (mode === 'modern') {
-      assert.equal(containerEl.children.length, 2, 'general group plus collapsible property container');
-      const groups = [containerEl.children[0], ...containerEl.children[1].children];
+      assert.equal(containerEl.children.length, 4);
+      const groups = [...containerEl.children.slice(0,3), ...containerEl.children[3].children];
       assert.ok(groups.every(group => group.group));
       assert.deepEqual(groups.map(group => [group.heading, group.children.map(row => row.name)]), expected);
     } else {
-      assert.equal(containerEl.children.length, 13, '12 general rows and collapsible property container');
+      assert.equal(containerEl.children.length, 17);
       const sections = [[undefined, []]];
       const flat = containerEl.children.flatMap(row => row.wrapper ? row.children : [row]);
       for (const row of flat) {
@@ -381,7 +391,7 @@ test('native sections or accessible legacy headings group every control exactly 
       }
       assert.deepEqual(sections, expected);
     }
-    assert.equal(rows(containerEl).length, 18);
+    assert.equal(rows(containerEl).length, 20);
     assert.equal(findRow(containerEl, 'Save property names').button.buttonEl.attributes.get('aria-label'),
       'Apply scope and limit property names');
     assert.equal(findRow(containerEl, 'Save reveal settings').button.buttonEl.attributes.get('aria-label'),
@@ -399,11 +409,13 @@ test('visible strings follow host locale, and localized edits retain literal key
   // Keep localization text in catalogs only; verify each rendered row uses its
   // own semantic key, independent of a particular translation's wording.
   const groupKeys = [
-    [undefined, ['countName','scopeName','fadeName','firstName','firstTextColorName','firstTextColorPicker','firstBackgroundName','firstBackgroundPicker','firstBoldName','firstUnderlineName','lastName','customPropertiesName']],
+    [undefined, ['countName','scopeName','firstName','lastName','fadeName']],
+    ['stylesGroup',['firstTextColorName','firstTextColorPicker','firstBackgroundName','firstBackgroundPicker','backgroundOpacity','firstBoldName','lastTaskOpacity','fadeOpacity']],
+    ['noteGroup',['customPropertiesName']],
     ['revealGroup', ['revealPropertyName','revealValueName','saveRevealName']],
     ['propertiesGroup', ['scopePropertyName','limitPropertyName','savePropertyNamesName']],
   ];
-  const descKeys = ['countDesc','scopeDesc','fadeDesc','firstDesc','firstTextColorDesc','colorDefault','firstBackgroundDesc','colorDefault',undefined,undefined,'lastDesc','customPropertiesDesc',
+  const descKeys = ['countDesc','scopeDesc','firstDesc','lastDesc','fadeDesc','firstTextColorDesc','colorDefault','firstBackgroundDesc','colorDefault',undefined,undefined,undefined,undefined,'customPropertiesDesc',
     'revealPropertyDesc','revealValueDesc','saveRevealDesc',
     'scopePropertyDesc','limitPropertyDesc','savePropertyNamesDesc'];
   const oldLanguage = globalThis.testLanguage;
@@ -431,7 +443,7 @@ test('visible strings follow host locale, and localized edits retain literal key
       const flat = containerEl.children.flatMap(row => row.wrapper ? row.children : [row]);
       assert.deepEqual(flat.filter(row => mode === 'modern' ? row.group : row.heading)
         .map(row => mode === 'modern' ? row.heading : row.name), want.groups.slice(mode === 'modern' ? 0 : 1).map(group => group[0]));
-      const [count, scope, fade, first, , , , , , , last, , revealKey, revealValue, revealApply, scopeKey, limitKey, propApply] = all;
+      const [count, scope, first, last, fade, , , , , , , , , , revealKey, revealValue, revealApply, scopeKey, limitKey, propApply] = all;
       assert.deepEqual(scope.dropdown.options, want.options);
       assert.equal(input.attributes.get('aria-label'), count.name);
       for (const row of [scopeKey, limitKey, revealKey, revealValue]) assert.equal(row.input.attributes.get('aria-label'), row.name);
@@ -484,6 +496,31 @@ test('visible strings follow host locale, and localized edits retain literal key
 });
 
 
+test('searchable pages follow the switches and keep the count compact and numeric', () => {
+  const {tab, plugin, input} = fixture();
+  assert.equal(input.type, 'number');
+  assert.equal(input.min, '1');
+  assert.equal(input.step, '1');
+  assert.equal(tab.icon, 'list-checks');
+  const [main, styles, notes] = tab.getSettingDefinitions();
+  assert.deepEqual(main.items.map(item => item.name), ['Tasks to focus on', 'Task focus scope',
+    'Emphasize first task', 'Fade last focused task', 'Blur tasks beyond the limit']);
+  const [first, dim] = styles.items;
+  const properties = notes.items[1];
+  assert.deepEqual([first, dim, properties].map(item => item.type), ['page', 'page', 'page']);
+  assert.equal(properties.visible(), false);
+  plugin.settings.showCustomNoteProperties = true;
+  assert.equal(properties.visible(), true);
+  assert.deepEqual(properties.items[1].items[0].aliases, ['task_scope']);
+  plugin.settings.highlightFirstTask = false;
+  plugin.settings.enableTaskFade = false;
+  assert.equal(first.visible(), false);
+  assert.equal(dim.visible(), true);
+  assert.deepEqual(dim.items[0].items.filter(item => item.visible()).map(item => item.name), ['Last focused task opacity']);
+  plugin.settings.fadeLastTask = false;
+  assert.equal(dim.visible(), false);
+});
+
 test('custom note control visibility is default off, persists across reopen, and failed save does not expose or lose controls', async () => {
   const { plugin, tab, containerEl } = fixture();
   const find = name => findRow(containerEl, name);
@@ -525,11 +562,16 @@ test('first-task optional colors and style controls follow committed emphasis, r
   assert.equal(find('Use text color').toggle.value, false);
   assert.equal(find('Use background color').toggle.value, true);
   assert.equal(find('Bold first task').toggle.value, false);
-  assert.equal(find('Underline first task').toggle.value, false);
   assert.equal(find('First task background color').desc, catalogs.en.colorDefault);
   await find('Use text color').toggle.change(true);
   assert.equal(hidden('First task text color'), false);
   const textRow = find('First task text color');
+  type(textRow.input, 'var(--MyAccent)'); enter(textRow.input); await settle();
+  tab.refreshCommittedSettings();
+  assert.equal(textRow.input.value, 'var(--MyAccent)');
+  type(textRow.input, '#12345'); enter(textRow.input); await settle();
+  assert.equal(plugin.settings.firstTaskTextColor, 'var(--MyAccent)');
+  await textRow.button.click();
   if (mode === 'modern') {
     await textRow.picker.change('#ABCDEF');
   } else {
@@ -553,15 +595,23 @@ test('first-task optional colors and style controls follow committed emphasis, r
   await find('Use background color').toggle.change(false);
   assert.equal(hidden('First task background color'), true);
   await find('Bold first task').toggle.change(true);
-  await find('Underline first task').toggle.change(true);
   await find('Emphasize first task').toggle.change(false);
-  for (const name of ['Use text color','First task text color','Use background color','First task background color','Bold first task','Underline first task']) assert.equal(hidden(name), true, name);
+  for (const name of ['Use text color','First task text color','Use background color','First task background color','Bold first task']) assert.equal(hidden(name), true, name);
+  await find('Blurred task opacity').slider.change(25);
+  assert.equal(plugin.settings.fadeOpacity, 25);
+  await find('Blur tasks beyond the limit').toggle.change(false);
+  assert.equal(hidden('Blurred task opacity'), true);
+  assert.equal(hidden('Fade last focused task'), false);
+  assert.equal(hidden('Last focused task opacity'), false);
+  await find('Last focused task opacity').slider.change(43);
+  assert.equal(plugin.settings.lastTaskOpacity, 43);
+  await find('Last focused task opacity').button.click();
+  assert.equal(plugin.settings.lastTaskOpacity, null);
   tab.hide(); tab.display();
   assert.equal(hidden('Use text color'), true);
   await find('Emphasize first task').toggle.change(true);
   assert.equal(find('Use text color').toggle.value, true);
   assert.equal(find('Use background color').toggle.value, false);
   assert.equal(find('Bold first task').toggle.value, true);
-  assert.equal(find('Underline first task').toggle.value, true);
 });
 }

@@ -105,8 +105,16 @@ class TaskMarkerPlugin implements PluginValue {
     const builder = new RangeSetBuilder<Decoration>();
     const appearance = firstTaskStyle(this.effective);
     for (const mark of this.index.marks(view.state, view.visibleRanges, this.effective)) {
-      const style = appearance && /(?:^| )task-num-1(?: |$)/.test(mark.className) ? appearance : undefined;
-      builder.add(mark.from, mark.to, Decoration.mark({ class: mark.className, ...(style ? { attributes: { style } } : {}) }));
+      const classes = mark.className.split(' ');
+      const styles = [];
+      if (appearance && classes.includes('task-num-1')) styles.push(appearance);
+      const opacity = classes.includes('task-num-last') || classes.includes('task-num-last-child')
+        ? this.effective.lastTaskOpacity
+        : classes.includes('task-marker-fade') || classes.includes('task-marker-fade-child')
+          ? this.effective.fadeOpacity : null;
+      if (opacity != null) styles.push('--task-focus-opacity:' + String(opacity / 100));
+      const style = styles.join(';');
+      builder.add(mark.from, mark.to, Decoration.mark({ class: opacity == null ? mark.className : mark.className + ' task-focus-dim', ...(style ? { attributes: { style } } : {}) }));
     }
     return builder.finish();
   }

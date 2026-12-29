@@ -3,40 +3,22 @@ import { Notice, type TextComponent } from 'obsidian';
 import type { CreateSetting } from './setting-section';
 import type DecoratorPlugin from './main';
 import { DEFAULT_SETTINGS } from './settings-values';
-import { addFirstTaskAppearanceControls } from './appearance-settings-ui';
+import { addFirstTaskAppearanceControls, addOpacity, bindBooleanSetting } from './appearance-settings-ui';
 
-type VisualSwitch = 'highlightFirstTask' | 'fadeLastTask';
-
-function addVisualSwitch(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[],
-	key: VisualSwitch, name: string, description: string, failure: 'firstSaveFailed' | 'lastSaveFailed'): void {
-	createSetting().setName(name).setDesc(description).addToggle(toggle => {
-		let revision = 0;
-		let pending = false;
-		sync.push(() => { if (!pending) toggle.setValue(plugin.settings[key]); });
-		toggle.setValue(plugin.settings[key]).onChange(async value => {
-			const current = ++revision;
-			pending = true;
-			try {
-				await plugin.saveSettings({ [key]: value });
-			} catch {
-				if (current === revision) new Notice(t(failure));
-			} finally {
-				if (current === revision) {
-					pending = false;
-					toggle.setValue(plugin.settings[key]);
-				}
-			}
-		});
-	});
+export function addDisplaySwitches(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
+	const first = createSetting().setName(t('firstName')).setDesc(t('firstDesc'));
+	bindBooleanSetting(first, plugin, sync, 'highlightFirstTask', 'firstSaveFailed');
+	const last = createSetting().setName(t('lastName')).setDesc(t('lastDesc'));
+	bindBooleanSetting(last, plugin, sync, 'fadeLastTask', 'lastSaveFailed');
+	const fade = createSetting().setName(t('fadeName')).setDesc(t('fadeDesc'));
+	bindBooleanSetting(fade, plugin, sync, 'enableTaskFade', 'fadeSaveFailed');
 }
 
-/** Retain controls from older Task Decorator builds without a note migration. */
 export function addAppearanceControls(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
-	addVisualSwitch(createSetting, plugin, sync, 'highlightFirstTask', t('firstName'),
-		t('firstDesc'), 'firstSaveFailed');
 	addFirstTaskAppearanceControls(createSetting, plugin, sync);
-	addVisualSwitch(createSetting, plugin, sync, 'fadeLastTask', t('lastName'),
-		t('lastDesc'), 'lastSaveFailed');
+	addOpacity(createSetting, plugin, sync, 'lastTaskOpacity', 60,
+		() => plugin.settings.fadeLastTask);
+	addOpacity(createSetting, plugin, sync, 'fadeOpacity', 30, () => plugin.settings.enableTaskFade);
 }
 
 export function addRevealControls(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {

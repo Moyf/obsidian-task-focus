@@ -1,9 +1,10 @@
+import { buildDefinitions } from './setting-definitions';
 import { t } from './i18n';
-import { App, Notice, PluginSettingTab } from 'obsidian';
+import { App, Notice, PluginSettingTab, type Setting } from 'obsidian';
 import type DecoratorPlugin from './main';
 import { isTaskScope, parseDisplayTaskNumber } from './settings-values';
 import { addPropertyControls } from './property-settings-ui';
-import { addAppearanceControls, addRevealControls } from './legacy-settings-ui';
+import { addAppearanceControls, addDisplaySwitches, addRevealControls } from './legacy-settings-ui';
 import { createSettingSection } from './setting-section';
 import { bindBooleanSetting } from './appearance-settings-ui';
 
@@ -11,7 +12,14 @@ export { DEFAULT_SETTINGS, normalizeSettings } from './settings-values';
 export type { DecoratorPluginSettings } from './settings-values';
 
 export class DecorationSettingTab extends PluginSettingTab {
+	icon = 'list-checks';
 	plugin: DecoratorPlugin;
+	private readonly nativeControls = new Set<() => void>();
+
+	getSettingDefinitions() {
+		return buildDefinitions(this.plugin, this.nativeControls,
+			(row, sync) => { this.renderCount(row, sync); }, (row, sync) => { this.renderScope(row, sync); });
+	}
 	private syncCommittedControls: (() => void)[] = [];
 
 	constructor(app: App, plugin: DecoratorPlugin) {
@@ -21,6 +29,10 @@ export class DecorationSettingTab extends PluginSettingTab {
 
 	refreshCommittedSettings(): void {
 		this.syncCommittedControls.forEach(sync => { sync(); });
+		this.nativeControls.forEach(sync => { sync(); });
+		// The pinned Obsidian 1.10 types predate the declarative API.
+		const tab = this as this & { refreshDomState?: () => void };
+		tab.refreshDomState?.();
 	}
 
 	hide(): void {
@@ -31,15 +43,43 @@ export class DecorationSettingTab extends PluginSettingTab {
 		this.syncCommittedControls = [];
 		const { containerEl } = this;
 		containerEl.empty();
+		containerEl.addClass('task-focus-settings');
 		const appearance = createSettingSection(containerEl);
 
-		const countSetting = appearance()
+		this.renderCount(appearance(), this.syncCommittedControls);
+		this.renderScope(appearance(), this.syncCommittedControls);
+		addDisplaySwitches(appearance, this.plugin, this.syncCommittedControls);
+		const styles = createSettingSection(containerEl, t('stylesGroup'));
+		addAppearanceControls(styles, this.plugin, this.syncCommittedControls);
+		const note = createSettingSection(containerEl, t('noteGroup'));
+		const showPropertyControls = note().setName(t('customPropertiesName')).setDesc(t('customPropertiesDesc'));
+		const propertyControls = containerEl.createDiv('task-focus-properties');
+		bindBooleanSetting(showPropertyControls, this.plugin, this.syncCommittedControls, 'showCustomNoteProperties', 'customPropertiesSaveFailed');
+		const updatePropertyVisibility = () => {
+			const show = this.plugin.settings.showCustomNoteProperties;
+			propertyControls.hidden = !show;
+			propertyControls.style.display = show ? '' : 'none';
+		};
+		this.syncCommittedControls.push(updatePropertyVisibility);
+		updatePropertyVisibility();
+		const reveal = createSettingSection(propertyControls, t('revealGroup'));
+		addRevealControls(reveal, this.plugin, this.syncCommittedControls);
+		const properties = createSettingSection(propertyControls, t('propertiesGroup'));
+		addPropertyControls(properties, this.plugin, this.syncCommittedControls);
+
+	}
+
+	private renderCount(countSetting: Setting, sync: (() => void)[]): void {
+		countSetting
 			.setName(t('countName'))
 			.setDesc(t('countDesc'));
 
 		countSetting.addText(text => {
 			text.setPlaceholder('3').setValue(String(this.plugin.settings.displayTaskNumber));
 			const input = text.inputEl;
+			input.type = 'number';
+			input.min = '1';
+			input.step = '1';
 			input.inputMode = 'numeric';
 			input.setAttribute('aria-label', t('countName'));
 			const feedback = countSetting.descEl.createDiv();
@@ -66,7 +106,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 				return count;
 			};
 
-			this.syncCommittedControls.push(() => {
+			sync.push(() => {
 				if (!hasDraft && pendingCount === null) input.value = String(this.plugin.settings.displayTaskNumber);
 				validate();
 			});
@@ -109,13 +149,16 @@ export class DecorationSettingTab extends PluginSettingTab {
 				}
 			});
 		});
-		appearance()
+	}
+
+	private renderScope(scopeSetting: Setting, sync: (() => void)[]): void {
+		scopeSetting
 			.setName(t('scopeName'))
 			.setDesc(t('scopeDesc'))
 			.addDropdown(dropdown => {
 				let revision = 0;
 				let pending = false;
-				this.syncCommittedControls.push(() => {
+				sync.push(() => {
 					if (!pending) dropdown.setValue(this.plugin.settings.taskScope);
 				});
 				dropdown.addOption('heading', t('scopeHeading')).addOption('note', t('scopeNote'))
@@ -135,48 +178,5 @@ export class DecorationSettingTab extends PluginSettingTab {
 						}
 					});
 			});
-		appearance()
-			.setName(t('fadeName'))
-			.setDesc(t('fadeDesc'))
-			.addToggle(toggle => {
-				let revision = 0;
-				let pending = false;
-				this.syncCommittedControls.push(() => {
-					if (!pending) toggle.setValue(this.plugin.settings.enableTaskFade);
-				});
-				toggle.setValue(this.plugin.settings.enableTaskFade).onChange(async (value) => {
-					const current = ++revision;
-					pending = true;
-					try {
-						await this.plugin.saveSettings({ enableTaskFade: value });
-					} catch {
-						if (current !== revision) return;
-						toggle.setValue(this.plugin.settings.enableTaskFade);
-						new Notice(t('fadeSaveFailed'));
-					} finally {
-						if (current === revision) {
-							pending = false;
-							toggle.setValue(this.plugin.settings.enableTaskFade);
-						}
-					}
-				});
-			});
-
-		addAppearanceControls(appearance, this.plugin, this.syncCommittedControls);
-		const showPropertyControls = appearance().setName(t('customPropertiesName')).setDesc(t('customPropertiesDesc'));
-		const propertyControls = containerEl.createDiv();
-		bindBooleanSetting(showPropertyControls, this.plugin, this.syncCommittedControls, 'showCustomNoteProperties', 'customPropertiesSaveFailed');
-		const updatePropertyVisibility = () => {
-			const show = this.plugin.settings.showCustomNoteProperties;
-			propertyControls.hidden = !show;
-			propertyControls.style.display = show ? '' : 'none';
-		};
-		this.syncCommittedControls.push(updatePropertyVisibility);
-		updatePropertyVisibility();
-		const reveal = createSettingSection(propertyControls, t('revealGroup'));
-		addRevealControls(reveal, this.plugin, this.syncCommittedControls);
-		const properties = createSettingSection(propertyControls, t('propertiesGroup'));
-		addPropertyControls(properties, this.plugin, this.syncCommittedControls);
-
 	}
 }

@@ -37,7 +37,7 @@ const fixture = StreamLanguage.define({
 
 const settings = { displayTaskNumber: 3, enableTaskFade: true, taskScope: 'heading' as const,
   highlightFirstTask: true, fadeLastTask: true, firstTaskTextColorEnabled:false, firstTaskTextColor:null,
-  firstTaskBackgroundEnabled:true, firstTaskBackgroundColor:null, firstTaskBold:false, firstTaskUnderline:false };
+  firstTaskBackgroundEnabled:true, firstTaskBackgroundColor:null, firstTaskBold:false, backgroundOpacity:null, fadeOpacity:null, lastTaskOpacity:null };
 
 function ready(state: EditorState, upto = state.doc.length): EditorState {
   assert.ok(ensureSyntaxTree(state, upto, 2000));
@@ -234,8 +234,8 @@ void test('legacy independent appearance switches preserve counts, limit=1 seman
   const firstIsLast = { displayTaskNumber: 1, highlightFirstTask: false };
   assert.deepEqual(classesFor(2, firstIsLast), ['task-marker-highlight task-num-last task-num-last-fade']);
   assert.deepEqual(classesFor(3, firstIsLast), ['completed-task-child-list task-num-last-child task-num-last-fade-child']);
-  assert.deepEqual(classesFor(2, { ...firstIsLast, enableTaskFade: false }), []);
-  assert.deepEqual(classesFor(3, { ...firstIsLast, enableTaskFade: false }), ['completed-task-child-list']);
+  assert.deepEqual(classesFor(2, { ...firstIsLast, enableTaskFade: false }), ['task-marker-highlight task-num-last task-num-last-fade']);
+  assert.deepEqual(classesFor(3, { ...firstIsLast, enableTaskFade: false }), ['completed-task-child-list task-num-last-child task-num-last-fade-child']);
   assert.deepEqual(classesFor(4, { ...firstIsLast, enableTaskFade: false }), []);
   assert.deepEqual(classesFor(2, { ...firstIsLast, fadeLastTask: false }), []);
   assert.deepEqual(classesFor(4, { ...firstIsLast, fadeLastTask: false }), ['task-marker-fade']);

@@ -3,11 +3,11 @@ import { t } from './i18n';
 import type { MessageKey } from './i18n/en';
 import type DecoratorPlugin from './main';
 import type { CreateSetting } from './setting-section';
-import { normalizeHexColor } from './settings-values';
+import { normalizeColor } from './settings-values';
 
 type StaticKey = Exclude<MessageKey, 'countInvalid'>;
 type BooleanKey = 'showCustomNoteProperties' | 'firstTaskTextColorEnabled'
-	| 'firstTaskBackgroundEnabled' | 'firstTaskBold' | 'firstTaskUnderline';
+	| 'firstTaskBackgroundEnabled' | 'firstTaskBold' | 'highlightFirstTask' | 'enableTaskFade' | 'fadeLastTask';
 type ColorKey = 'firstTaskTextColor' | 'firstTaskBackgroundColor';
 
 export function bindBooleanSetting(row: Setting, plugin: DecoratorPlugin, sync: (() => void)[],
@@ -35,7 +35,7 @@ export function bindBooleanSetting(row: Setting, plugin: DecoratorPlugin, sync: 
 	});
 }
 
-function visibleWhen(row: Setting, sync: (() => void)[], visible: () => boolean): void {
+export function visibleWhen(row: Setting, sync: (() => void)[], visible: () => boolean): void {
 	const update = () => {
 		const show = visible();
 		row.settingEl.hidden = !show;
@@ -45,6 +45,22 @@ function visibleWhen(row: Setting, sync: (() => void)[], visible: () => boolean)
 	update();
 }
 
+function pickerPreview(row: HTMLElement, color: string, fallback: string): string {
+	if (color.startsWith('#')) {
+		return color.length <= 5 ? color.slice(0, 4).replace(/[\da-f]/gi, '$&$&') : color.slice(0, 7);
+	}
+	if (typeof getComputedStyle !== 'function') return fallback;
+	const probe = row.ownerDocument.createElement('span');
+	probe.style.color = color.slice(0, -1) + ', ' + fallback + ')';
+	row.appendChild(probe);
+	try {
+		const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(getComputedStyle(probe).color);
+		return rgb ? '#' + rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, '0')).join('') : fallback;
+	} finally {
+		probe.remove();
+	}
+}
+
 function addColorControl(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[],
 	enabledKey: 'firstTaskTextColorEnabled' | 'firstTaskBackgroundEnabled', colorKey: ColorKey,
 	name: StaticKey, description: StaticKey, pickerName: StaticKey, fallback: string): void {
@@ -52,7 +68,13 @@ function addColorControl(createSetting: CreateSetting, plugin: DecoratorPlugin, 
 	bindBooleanSetting(toggleRow, plugin, sync, enabledKey, 'firstStyleSaveFailed');
 	visibleWhen(toggleRow, sync, () => plugin.settings.highlightFirstTask);
 
-	const colorRow = createSetting().setName(t(pickerName));
+	addColorInput(createSetting(), plugin, sync, enabledKey, colorKey, pickerName, fallback);
+}
+
+export function addColorInput(colorRow: Setting, plugin: DecoratorPlugin, sync: (() => void)[],
+	enabledKey: 'firstTaskTextColorEnabled' | 'firstTaskBackgroundEnabled', colorKey: ColorKey,
+	pickerName: StaticKey, fallback: string): void {
+	colorRow.setName(t(pickerName));
 	visibleWhen(colorRow, sync, () => plugin.settings.highlightFirstTask && plugin.settings[enabledKey]);
 	let revision = 0;
 	let pending = false;
@@ -61,7 +83,7 @@ function addColorControl(createSetting: CreateSetting, plugin: DecoratorPlugin, 
 	let refreshValue: (() => void) | undefined;
 	const refresh = () => {
 		const color = plugin.settings[colorKey];
-		colorRow.setDesc(invalid ? t('colorHexInvalid') : color ?? t('colorDefault'));
+		colorRow.setDesc(invalid ? t('colorHexInvalid') : color ? t('colorHint') : t('colorDefault'));
 		if (!pending && !dirty) refreshValue?.();
 	};
 	sync.push(refresh);
@@ -81,62 +103,69 @@ function addColorControl(createSetting: CreateSetting, plugin: DecoratorPlugin, 
 			}
 		}
 	}
-	// Native ColorComponent is available in new hosts; a validated hex input
-	// keeps the control usable on the oldest supported Obsidian (0.15).
+	colorRow.addText(text => {
+		text.setPlaceholder('#RGB / var(--color-accent)');
+		const input = text.inputEl;
+		input.setAttribute('aria-label', t(pickerName));
+		refreshValue = () => {
+			input.value = plugin.settings[colorKey] ?? '';
+			input.setAttribute('aria-invalid', 'false');
+		};
+		refreshValue();
+		const apply = () => {
+			const value = input.value.trim();
+			const color = normalizeColor(value);
+			if (value && color === null) {
+				invalid = true;
+				input.setAttribute('aria-invalid', 'true');
+				refresh();
+				return;
+			}
+			invalid = false;
+			input.setAttribute('aria-invalid', 'false');
+			if (dirty && plugin.settings[enabledKey] && plugin.settings.highlightFirstTask) void commit(color);
+		};
+		input.addEventListener('input', () => {
+			dirty = true;
+			invalid = !!input.value.trim() && normalizeColor(input.value.trim()) === null;
+			input.setAttribute('aria-invalid', String(invalid));
+			refresh();
+		});
+		input.addEventListener('blur', apply);
+		input.addEventListener('keydown', event => {
+			if (event.key === 'Enter' && !event.isComposing) {
+				event.preventDefault();
+				apply();
+			}
+		});
+	});
 	if (requireApiVersion('0.16.0') && typeof colorRow.addColorPicker === 'function') {
 		colorRow.addColorPicker(picker => {
-			refreshValue = () => { picker.setValue(plugin.settings[colorKey] ?? fallback); };
+			const refreshText = refreshValue;
+			let syncing = false;
+			let lastPreview: string | undefined;
+			refreshValue = () => {
+				refreshText?.();
+				const color = plugin.settings[colorKey] ?? fallback;
+				// Native pickers accept opaque RGB only. Never persist their preview on sync.
+				if (color === lastPreview) return;
+				lastPreview = color;
+				const rgb = pickerPreview(colorRow.settingEl, color, fallback);
+				syncing = true;
+				try { picker.setValue(rgb); } finally { syncing = false; }
+			};
 			refreshValue();
 			picker.onChange(async value => {
-				const color = normalizeHexColor(value);
-				if (color && plugin.settings[enabledKey] && plugin.settings.highlightFirstTask) {
+				const color = normalizeColor(value);
+				if (!syncing && color && plugin.settings[enabledKey] && plugin.settings.highlightFirstTask) {
+					lastPreview = undefined;
 					await commit(color);
 				}
 			});
 		});
-	} else {
-		colorRow.addText(text => {
-			text.setPlaceholder('#RRGGBB');
-			const input = text.inputEl;
-			input.setAttribute('aria-label', t(pickerName));
-			refreshValue = () => {
-				input.value = plugin.settings[colorKey] ?? '';
-				input.setAttribute('aria-invalid', 'false');
-			};
-			refreshValue();
-			const apply = () => {
-				const value = input.value.trim();
-				const color = normalizeHexColor(value);
-				if (value && color === null) {
-					invalid = true;
-					input.setAttribute('aria-invalid', 'true');
-					refresh();
-					return;
-				}
-				invalid = false;
-				input.setAttribute('aria-invalid', 'false');
-				if (dirty && plugin.settings[enabledKey] && plugin.settings.highlightFirstTask) void commit(color);
-			};
-			input.addEventListener('input', () => {
-				dirty = true;
-				invalid = !!input.value.trim() && normalizeHexColor(input.value.trim()) === null;
-				input.setAttribute('aria-invalid', String(invalid));
-				refresh();
-			});
-			input.addEventListener('blur', apply);
-			input.addEventListener('keydown', event => {
-				if (event.key === 'Enter' && !event.isComposing) {
-					event.preventDefault();
-					apply();
-				}
-			});
-		});
 	}
-	colorRow.addButton(button => {
-		button.buttonEl.setAttribute('aria-label', t('resetColor') + ': ' + t(pickerName));
-		button.setButtonText(t('resetColor')).onClick(async () => {
-			await commit(null);
-		});
+	colorRow.addExtraButton(button => {
+		button.setIcon('reset').setTooltip(t('resetColor') + ' · ' + t(pickerName)).onClick(() => commit(null));
 	});
 	refresh();
 }
@@ -146,12 +175,57 @@ export function addFirstTaskAppearanceControls(createSetting: CreateSetting, plu
 		'firstTextColorName', 'firstTextColorDesc', 'firstTextColorPicker', '#7f6df2');
 	addColorControl(createSetting, plugin, sync, 'firstTaskBackgroundEnabled', 'firstTaskBackgroundColor',
 		'firstBackgroundName', 'firstBackgroundDesc', 'firstBackgroundPicker', '#e7946d');
-	for (const [key, name] of [
-		['firstTaskBold', 'firstBoldName'],
-		['firstTaskUnderline', 'firstUnderlineName'],
-	] as const) {
-		const row = createSetting().setName(t(name));
-		bindBooleanSetting(row, plugin, sync, key, 'firstStyleSaveFailed');
-		visibleWhen(row, sync, () => plugin.settings.highlightFirstTask);
-	}
+	addOpacity(createSetting, plugin, sync, 'backgroundOpacity', 34,
+		() => plugin.settings.highlightFirstTask && plugin.settings.firstTaskBackgroundEnabled);
+	const bold = createSetting().setName(t('firstBoldName'));
+	bindBooleanSetting(bold, plugin, sync, 'firstTaskBold', 'firstStyleSaveFailed');
+	visibleWhen(bold, sync, () => plugin.settings.highlightFirstTask);
+}
+
+export function addOpacity(create: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[],
+	key: 'backgroundOpacity' | 'fadeOpacity' | 'lastTaskOpacity', fallback: number, show: () => boolean): void {
+	const row = create().setName(t(key));
+	visibleWhen(row, sync, show);
+	row.addSlider(slider => {
+		const output = row.controlEl.createSpan('task-focus-percent');
+		slider.setLimits(0, 100, 1);
+		slider.sliderEl.setAttribute('aria-label', t(key));
+		let revision = 0;
+		let pending = false;
+		const display = (value: number) => {
+			output.textContent = String(value) + '%';
+			slider.sliderEl.setAttribute('aria-valuetext', output.textContent);
+		};
+		const refresh = () => {
+			if (pending) return;
+			const custom = key === 'backgroundOpacity' && plugin.settings.firstTaskBackgroundColor;
+			const css = typeof getComputedStyle === 'function'
+				? getComputedStyle(row.settingEl).getPropertyValue('--task-focus-default-' + key) : '';
+			const value = plugin.settings[key] ?? (custom ? 100 : parseInt(css, 10) || fallback);
+			slider.setValue(value);
+			display(value);
+		};
+		sync.push(refresh);
+		refresh();
+		const save = async (value: number | null) => {
+			const current = ++revision;
+			pending = true;
+			if (value !== null) display(value);
+			try {
+				await plugin.saveSettings({ [key]: value });
+			} catch {
+				if (revision === current) new Notice(t('appearanceSaveFailed'));
+			} finally {
+				if (revision === current) {
+					pending = false;
+					refresh();
+				}
+			}
+		};
+		slider.sliderEl.addEventListener('input', () => { display(slider.getValue()); });
+		slider.onChange(save);
+		row.addExtraButton(button => {
+			button.setIcon('reset').setTooltip(t('resetOpacity') + ' · ' + t(key)).onClick(() => save(null));
+		});
+	});
 }

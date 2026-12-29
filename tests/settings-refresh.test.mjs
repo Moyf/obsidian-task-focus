@@ -19,7 +19,7 @@ const result = await build({
 const defaults = { taskScope: 'heading', scopeProperty: 'task_scope', limitProperty: 'task_limit',
   highlightFirstTask: true, fadeLastTask: true, metadataProperty: 'reveal_tasks', metadataValue: true,
   showCustomNoteProperties:false, firstTaskTextColorEnabled:false, firstTaskTextColor:null,
-  firstTaskBackgroundEnabled:true, firstTaskBackgroundColor:null, firstTaskBold:false, firstTaskUnderline:false };
+  firstTaskBackgroundEnabled:true, firstTaskBackgroundColor:null, firstTaskBold:false, backgroundOpacity:null, fadeOpacity:null, lastTaskOpacity:null };
 const { default: DecoratorPlugin, catalogs } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
 
 test('refresh uses a single registered extension array and coalesces updates without changing note content', () => {

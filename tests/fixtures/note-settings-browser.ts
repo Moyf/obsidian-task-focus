@@ -36,8 +36,8 @@ function bus() {
 }
 const a = {path:'a.md'}, b = {path:'b.md'};
 const cache = new Map<any, any>([
-  [a, {'task-focus-scope':'note','task-focus-limit':2}],
-  [b, {'task-focus-scope':'heading','task-focus-limit':1}],
+  [a, {'task_scope':'note','task_limit':2}],
+  [b, {'task_scope':'heading','task_limit':1}],
 ]);
 let metadataReads = 0;
 const metadataCache = Object.assign(bus(), {getFileCache(file: any) { metadataReads++; return {frontmatter: cache.get(file)}; }});
@@ -99,19 +99,19 @@ async function run() {
   workspace.emit('file-open',b); await sleep();
   check(row(av,5,'task-marker-fade') && row(bv,5,'task-num-1'), 'active file switch isolation');
   const beforeMetadataScan = scanned;
-  cache.set(a, {'task-focus-scope':'heading','task-focus-limit':1});
+  cache.set(a, {'task_scope':'heading','task_limit':1});
   metadataCache.emit('changed',a); metadataCache.emit('changed',a); await sleep();
   check(row(av,5,'task-num-1') && row(cv,5,'task-num-1'), 'both A panes update');
   check(scanned === beforeMetadataScan, 'property refresh reuses semantic prefix');
-  cache.set(a, {'task-focus-scope':'invalid','task-focus-limit':0});
+  cache.set(a, {'task_scope':'invalid','task_limit':0});
   metadataCache.emit('changed',a); await sleep();
   check(row(av,6,'task-num-2') && row(cv,6,'task-num-2'), 'invalid independent global fallback');
-  cache.set(a, {'task-focus-scope':'note','task-focus-limit':'1'});
+  cache.set(a, {'task_scope':'note','task_limit':'1'});
   metadataCache.emit('changed',a); await sleep();
   check(row(av,5,'task-num-3') && row(av,6,'task-marker-fade'), 'valid scope and invalid quoted limit independent');
   cache.delete(a); metadataCache.emit('deleted',a); await sleep();
   check(row(av,5,'task-num-1') && row(av,6,'task-num-2'), 'removed metadata fallback');
-  cache.set(a, {'task-focus-scope':'note','task-focus-limit':1,'my scope':'heading','my limit':2});
+  cache.set(a, {'task_scope':'note','task_limit':1,'my scope':'heading','my limit':2});
   settingsRef.current = {...settingsRef.current, scopeProperty:'my scope', limitProperty:'my limit'};
   views.forEach(v => v.dispatch({})); await sleep();
   check(row(av,5,'task-num-1') && row(av,6,'task-num-2'), 'custom keys ignore original defaults');

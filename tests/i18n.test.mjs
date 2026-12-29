@@ -21,7 +21,7 @@ async function loadLocaleHost(modern) {
 test('every translation catalog has exactly the same keys and interpolation tokens', async () => {
   const {catalogs} = await loadLocaleHost(true);
   const keys = Object.keys(catalogs.en).sort();
-  assert.equal(keys.length, 51);
+  assert.equal(keys.length, 50);
   assert.deepEqual(Object.keys(catalogs).sort(), ['en','ja','zh','zh-TW'].sort());
   // Locale-specific anchor strings also catch swapped locale imports.
   assert.equal(catalogs.en.apply, 'Apply');
@@ -61,4 +61,27 @@ test('official locale codes, common aliases, unsupported codes and missing publi
     if (original === undefined) delete globalThis.testLanguage;
     else globalThis.testLanguage = original;
   }
+});
+
+test('feedback terminology, untitled main section and exact property headings in all locales', async () => {
+  const {catalogs} = await loadLocaleHost(true);
+  const expected = {
+    en: ['Tasks to focus on','Task focus scope','Blur tasks beyond the limit','Fade last focused task','Reveal all task properties','Task settings properties'],
+    zh: ['专注显示的任务数','专注显示的计数范围','模糊超出上限的任务','淡化最后一项专注显示任务','全显任务属性','任务设置属性'],
+    'zh-TW': ['專注顯示的任務數','專注顯示的計數範圍','模糊超出上限的任務','淡化最後一項專注顯示任務','全顯任務屬性','任務設定屬性'],
+    ja: ['フォーカス表示するタスク数','タスクをフォーカス表示する範囲','上限を超えたタスクをぼかす','最後のフォーカスタスクを薄く表示','全タスク表示のプロパティ','タスク設定のプロパティ'],
+  };
+  const keys = ['countName','scopeName','fadeName','lastName','revealGroup','propertiesGroup'];
+  for (const [locale,catalog] of Object.entries(catalogs)) {
+    assert.deepEqual(keys.map(key => catalog[key]), expected[locale]);
+    assert.equal(Object.hasOwn(catalog,'appearanceGroup'), false);
+  }
+  for (const locale of ['zh','zh-TW']) {
+    const messageSet = Object.values(catalogs[locale]).join('\n');
+    assert.doesNotMatch(messageSet,/重点显示|重点任务|重點顯示|重點任務/);
+  }
+  assert.match(catalogs.en.fadeDesc, /Blur/);
+  assert.match(catalogs.en.commandFade, /blur/);
+  assert.match(catalogs.en.statusFade, /blur/);
+  assert.match(catalogs.en.lastDesc, /Dim the task at the limit/);
 });

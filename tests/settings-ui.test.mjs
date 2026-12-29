@@ -105,7 +105,8 @@ function fixture() {
 	const tab = new DecorationSettingTab({ containerEl }, plugin);
 	plugin.tab = tab;
 	tab.display();
-	const [fade, count] = rows(containerEl);
+	const all = rows(containerEl);
+	const count = all[0], fade = all[2];
 	return { plugin, tab, containerEl, fade, count, input: count.input, feedback: count.descEl.children[0] };
 }
 function type(input, value) {
@@ -122,7 +123,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('count draft stays unapplied while typing, Enter/blur commits once', async () => {
 	const { plugin, input, feedback, count } = fixture();
-	assert.equal(count.name, 'Tasks to emphasize');
+	assert.equal(count.name, 'Tasks to focus on');
 	assert.equal(input.inputMode, 'numeric');
 	type(input, '1');
 	type(input, '12');
@@ -199,7 +200,7 @@ test('save rejection surfaces feedback rather than rejecting from the UI', async
 	input.dispatchEvent(new Event('blur'));
 	await settle();
 	await fade.toggle.change(false);
-	assert.deepEqual(globalThis.testNotices, ['Could not save the task limit.', 'Could not save the task fade setting.']);
+	assert.deepEqual(globalThis.testNotices, ['Could not save the task limit.', 'Could not save the task blur setting.']);
 	assert.equal(plugin.reloads, 0);
 	assert.equal(feedback.hidden, false);
 	assert.match(feedback.textContent, /retry/);
@@ -231,7 +232,7 @@ test('reopened controls reflect late committed values but do not overwrite a new
 	enter(input);
 	tab.hide();
 	tab.display();
-	const reopened = findRow(containerEl, 'Tasks to emphasize').input;
+	const reopened = findRow(containerEl, 'Tasks to focus on').input;
 	assert.equal(reopened.value, '3');
 	complete();
 	await settle();
@@ -240,12 +241,12 @@ test('reopened controls reflect late committed values but do not overwrite a new
 	plugin.settings = { ...plugin.settings, displayTaskNumber: 11, enableTaskFade: false };
 	tab.refreshCommittedSettings();
 	assert.equal(reopened.value, '12');
-	assert.equal(findRow(containerEl, 'Fade tasks beyond the limit').toggle.value, false);
+	assert.equal(findRow(containerEl, 'Blur tasks beyond the limit').toggle.value, false);
 });
 
 test('scope control and custom property pair validate without committing invalid drafts', async () => {
   const { plugin, containerEl } = fixture();
-  const [scope, scopeKey, limitKey, apply] = ['Task emphasis scope', 'Scope property name', 'Limit property name', 'Save property names'].map(name => findRow(containerEl, name));
+  const [scope, scopeKey, limitKey, apply] = ['Task focus scope', 'Scope property name', 'Limit property name', 'Save property names'].map(name => findRow(containerEl, name));
   await scope.dropdown.change('note');
   assert.equal(plugin.settings.taskScope, 'note');
   type(scopeKey.input, 'my-scope');
@@ -276,7 +277,7 @@ test('invalid stored property names repair only property pair, and a failed draf
     scopeProperty:' focus mode ', limitProperty:'任务数',
   }), {...DEFAULT_SETTINGS, scopeProperty:'focus mode', limitProperty:'任务数'});
   const { plugin, containerEl } = fixture();
-  const [scope, scopeKey, limitKey, apply] = ['Task emphasis scope', 'Scope property name', 'Limit property name', 'Save property names'].map(name => findRow(containerEl, name));
+  const [scope, scopeKey, limitKey, apply] = ['Task focus scope', 'Scope property name', 'Limit property name', 'Save property names'].map(name => findRow(containerEl, name));
   plugin.saveSettings = async () => {throw new Error('disk unavailable');};
   type(scopeKey.input,'name: invalid');
   assert.equal(scopeKey.input.attributes.get('aria-invalid'),'true');
@@ -298,7 +299,7 @@ test('legacy controls preserve existing preferences and save reveal name/value a
     metadataProperty: 'custom reveal', metadataValue: 3};
   tab.refreshCommittedSettings();
   const find = name => findRow(containerEl, name);
-  const first = find('Highlight first task'), last = find('Fade last emphasized task');
+  const first = find('Highlight first task'), last = find('Fade last focused task');
   const key = find('Reveal all property name'), value = find('Reveal all property value'), apply = find('Save reveal settings');
   assert.equal(first.toggle.value, false);
   assert.equal(last.toggle.value, true);
@@ -348,10 +349,10 @@ test('legacy control failure keeps reveal draft retryable, switches revert, unre
 test('native sections or accessible legacy headings group every control exactly once', () => {
   const { containerEl, tab } = fixture();
   const expected = [
-    ['Task appearance', ['Fade tasks beyond the limit', 'Tasks to emphasize', 'Task emphasis scope',
-      'Highlight first task', 'Fade last emphasized task']],
-    ['Note property overrides', ['Scope property name', 'Limit property name', 'Save property names']],
-    ['Reveal all override', ['Reveal all property name', 'Reveal all property value', 'Save reveal settings']],
+    [undefined, ['Tasks to focus on', 'Task focus scope', 'Blur tasks beyond the limit',
+      'Highlight first task', 'Fade last focused task']],
+    ['Reveal all task properties', ['Reveal all property name', 'Reveal all property value', 'Save reveal settings']],
+    ['Task settings properties', ['Scope property name', 'Limit property name', 'Save property names']],
   ];
   function verify() {
     if (mode === 'modern') {
@@ -359,8 +360,8 @@ test('native sections or accessible legacy headings group every control exactly 
       assert.ok(containerEl.children.every(group => group.group));
       assert.deepEqual(containerEl.children.map(group => [group.heading, group.children.map(row => row.name)]), expected);
     } else {
-      assert.equal(containerEl.children.length, 14, '11 rows and three standard headings');
-      const sections = [];
+      assert.equal(containerEl.children.length, 13, '11 rows, two headings, no general heading');
+      const sections = [[undefined, []]];
       for (const row of containerEl.children) {
         if (row.heading) {
           assert.equal(row.nameEl.attributes.get('role'), 'heading');
@@ -390,13 +391,13 @@ test('visible strings follow host locale, and localized edits retain literal key
   // Keep localization text in catalogs only; verify each rendered row uses its
   // own semantic key, independent of a particular translation's wording.
   const groupKeys = [
-    ['appearanceGroup', ['fadeName','countName','scopeName','firstName','lastName']],
-    ['propertiesGroup', ['scopePropertyName','limitPropertyName','savePropertyNamesName']],
+    [undefined, ['countName','scopeName','fadeName','firstName','lastName']],
     ['revealGroup', ['revealPropertyName','revealValueName','saveRevealName']],
+    ['propertiesGroup', ['scopePropertyName','limitPropertyName','savePropertyNamesName']],
   ];
-  const descKeys = ['fadeDesc','countDesc','scopeDesc','firstDesc','lastDesc',
-    'scopePropertyDesc','limitPropertyDesc','savePropertyNamesDesc',
-    'revealPropertyDesc','revealValueDesc','saveRevealDesc'];
+  const descKeys = ['countDesc','scopeDesc','fadeDesc','firstDesc','lastDesc',
+    'revealPropertyDesc','revealValueDesc','saveRevealDesc',
+    'scopePropertyDesc','limitPropertyDesc','savePropertyNamesDesc'];
   const oldLanguage = globalThis.testLanguage;
   try {
     for (const language of ['zh', 'zh-TW', 'ja', 'en', 'de', 'zh-CN']) {
@@ -404,7 +405,7 @@ test('visible strings follow host locale, and localized edits retain literal key
       const locale = mode === 'legacy' ? 'en' : language === 'zh-CN' ? 'zh' : language === 'de' ? 'en' : language;
       const catalog = catalogs[locale];
       const want = {
-        groups: groupKeys.map(([heading, rowKeys]) => [catalog[heading], rowKeys.map(key => catalog[key])]),
+        groups: groupKeys.map(([heading, rowKeys]) => [heading === undefined ? undefined : catalog[heading], rowKeys.map(key => catalog[key])]),
         desc: descKeys.map(key => catalog[key]),
         options: [['heading', catalog.scopeHeading], ['note', catalog.scopeNote]],
         apply: catalog.apply, propAria: catalog.propertyNamesApplyAria, revealAria: catalog.revealApplyAria,
@@ -420,8 +421,8 @@ test('visible strings follow host locale, and localized edits retain literal key
       assert.deepEqual(all.map(row => row.name), names);
       assert.deepEqual(all.map(row => row.desc), want.desc);
       assert.deepEqual(containerEl.children.filter(row => mode === 'modern' ? row.group : row.heading)
-        .map(row => mode === 'modern' ? row.heading : row.name), want.groups.map(group => group[0]));
-      const [fade, count, scope, first, last, scopeKey, limitKey, propApply, revealKey, revealValue, revealApply] = all;
+        .map(row => mode === 'modern' ? row.heading : row.name), want.groups.slice(mode === 'modern' ? 0 : 1).map(group => group[0]));
+      const [count, scope, fade, first, last, revealKey, revealValue, revealApply, scopeKey, limitKey, propApply] = all;
       assert.deepEqual(scope.dropdown.options, want.options);
       assert.equal(input.attributes.get('aria-label'), count.name);
       for (const row of [scopeKey, limitKey, revealKey, revealValue]) assert.equal(row.input.attributes.get('aria-label'), row.name);
@@ -430,7 +431,7 @@ test('visible strings follow host locale, and localized edits retain literal key
       assert.equal(propApply.button.buttonEl.attributes.get('aria-label'), want.propAria);
       assert.equal(revealApply.button.buttonEl.attributes.get('aria-label'), want.revealAria);
       assert.deepEqual([scopeKey,limitKey,revealKey,revealValue].map(row => row.input.placeholder),
-        ['task-focus-scope','task-focus-limit','reveal_tasks','true']);
+        ['task_scope','task_limit','reveal_tasks','true']);
       type(input, '0');
       assert.equal(feedback.textContent, want.countInvalid);
       type(scopeKey.input, 'same');

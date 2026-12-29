@@ -14,11 +14,12 @@ type NativeSettingGroupConstructor = new (container: HTMLElement) => NativeSetti
 export type CreateSetting = () => Setting;
 
 /** Native grouped rows on current Obsidian; standard accessible headings on older hosts. */
-export function createSettingSection(container: HTMLElement, heading: string): CreateSetting {
+export function createSettingSection(container: HTMLElement, heading?: string): CreateSetting {
 	const host: { Setting: typeof Setting; SettingGroup?: NativeSettingGroupConstructor } = obsidian;
 	const Group = host.SettingGroup;
 	if (typeof Group === 'function') {
-		const group = new Group(container).setHeading(heading);
+		const group = new Group(container);
+		if (heading) group.setHeading(heading);
 		return () => {
 			// addSetting creates the row and invokes its builder synchronously.
 			let row!: Setting;
@@ -26,10 +27,12 @@ export function createSettingSection(container: HTMLElement, heading: string): C
 			return row;
 		};
 	}
-	const sectionHeading = new Setting(container).setName(heading).setHeading();
-	// Older hosts style the row as a heading; make its name discoverable to
-	// assistive technology too (without depending on newer grouping classes).
-	sectionHeading.nameEl.setAttribute('role', 'heading');
-	sectionHeading.nameEl.setAttribute('aria-level', '2');
+	if (heading) {
+		const sectionHeading = new Setting(container).setName(heading).setHeading();
+		// Older hosts style the row as a heading; make its name discoverable to
+		// assistive technology too (without depending on newer grouping classes).
+		sectionHeading.nameEl.setAttribute('role', 'heading');
+		sectionHeading.nameEl.setAttribute('aria-level', '2');
+	}
 	return () => new Setting(container);
 }

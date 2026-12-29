@@ -5,6 +5,7 @@ import { isTaskScope, parseDisplayTaskNumber } from './settings-values';
 import { addPropertyControls } from './property-settings-ui';
 import { addAppearanceControls, addRevealControls } from './legacy-settings-ui';
 import { createSettingSection } from './setting-section';
+import { bindBooleanSetting } from './appearance-settings-ui';
 
 export { DEFAULT_SETTINGS, normalizeSettings } from './settings-values';
 export type { DecoratorPluginSettings } from './settings-values';
@@ -162,9 +163,19 @@ export class DecorationSettingTab extends PluginSettingTab {
 			});
 
 		addAppearanceControls(appearance, this.plugin, this.syncCommittedControls);
-		const reveal = createSettingSection(containerEl, t('revealGroup'));
+		const showPropertyControls = appearance().setName(t('customPropertiesName')).setDesc(t('customPropertiesDesc'));
+		const propertyControls = containerEl.createDiv();
+		bindBooleanSetting(showPropertyControls, this.plugin, this.syncCommittedControls, 'showCustomNoteProperties', 'customPropertiesSaveFailed');
+		const updatePropertyVisibility = () => {
+			const show = this.plugin.settings.showCustomNoteProperties;
+			propertyControls.hidden = !show;
+			propertyControls.style.display = show ? '' : 'none';
+		};
+		this.syncCommittedControls.push(updatePropertyVisibility);
+		updatePropertyVisibility();
+		const reveal = createSettingSection(propertyControls, t('revealGroup'));
 		addRevealControls(reveal, this.plugin, this.syncCommittedControls);
-		const properties = createSettingSection(containerEl, t('propertiesGroup'));
+		const properties = createSettingSection(propertyControls, t('propertiesGroup'));
 		addPropertyControls(properties, this.plugin, this.syncCommittedControls);
 
 	}

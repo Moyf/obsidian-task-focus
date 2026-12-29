@@ -21,7 +21,7 @@ async function loadLocaleHost(modern) {
 test('every translation catalog has exactly the same keys and interpolation tokens', async () => {
   const {catalogs} = await loadLocaleHost(true);
   const keys = Object.keys(catalogs.en).sort();
-  assert.equal(keys.length, 50);
+  assert.equal(keys.length, 65);
   assert.deepEqual(Object.keys(catalogs).sort(), ['en','ja','zh','zh-TW'].sort());
   // Locale-specific anchor strings also catch swapped locale imports.
   assert.equal(catalogs.en.apply, 'Apply');
@@ -80,6 +80,8 @@ test('feedback terminology, untitled main section and exact property headings in
     const messageSet = Object.values(catalogs[locale]).join('\n');
     assert.doesNotMatch(messageSet,/重点显示|重点任务|重點顯示|重點任務/);
   }
+  assert.equal(catalogs.zh.firstName, '突出显示第一个任务');
+  assert.equal(catalogs.zh.customPropertiesName, '自定义笔记属性');
   assert.match(catalogs.en.fadeDesc, /Blur/);
   assert.match(catalogs.en.commandFade, /blur/);
   assert.match(catalogs.en.statusFade, /blur/);

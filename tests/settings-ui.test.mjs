@@ -18,15 +18,16 @@ const { outputFiles } = await build({
 			builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
 				contents: `
 					class Element extends EventTarget {
-						value = ''; attributes = new Map(); children = []; hidden = false; textContent = '';
+						value = ''; attributes = new Map(); children = []; hidden = false; textContent = ''; style = {};
 						createDiv() { const child = new Element(); this.children.push(child); return child; }
 						setAttribute(name, value) { this.attributes.set(name, value); }
 						empty() { this.children = []; }
 					}
 					export class PluginSettingTab { constructor(app) { this.containerEl = app.containerEl; } }
+					export function requireApiVersion() { return ${mode === 'modern'}; }
 					export class Notice { constructor(message) { globalThis.testNotices.push(message); } }
 					export class Setting {
-						constructor(container) { container.children.push(this); this.nameEl = new Element(); this.descEl = new Element(); }
+						constructor(container) { container.children.push(this); this.nameEl = new Element(); this.descEl = new Element(); this.settingEl = new Element(); }
 						setHeading() { this.heading = true; return this; }
 						setName(name) { this.name = name; return this; }
 						setDesc(desc) { this.desc = desc; return this; }
@@ -55,6 +56,10 @@ const { outputFiles } = await build({
 							};
 							callback(this.button); return this;
 						}
+						${mode === 'modern' ? `addColorPicker(callback) {
+							this.picker = { setValue(value) { this.value = value; return this; }, onChange(callback) { this.change = callback; return this; } };
+							callback(this.picker); return this;
+						}` : ''}
 						addText(callback) {
 							this.input = new Element();
 							const text = {
@@ -79,7 +84,7 @@ return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].conten
 }
 
 function rows(container) {
-	return container.children.flatMap(row => row.group ? row.children : row.heading ? [] : [row]);
+	return container.children.flatMap(row => row.group || row.wrapper ? rows(row) : row.heading ? [] : [row]);
 }
 function findRow(container, name) { return rows(container).find(row => row.name === name); }
 
@@ -87,11 +92,11 @@ for (const mode of ['modern', 'legacy']) {
 const { DecorationSettingTab, normalizeSettings, DEFAULT_SETTINGS, catalogs } = await loadHost(mode);
 const test = (name, fn) => nodeTest(name + ' (' + mode + ')', fn);
 
-function fixture() {
+function fixture(initial = {}) {
 	globalThis.testNotices = [];
-	const containerEl = { children: [], empty() { this.children = []; } };
+	const containerEl = { children: [], empty() { this.children = []; }, createDiv() { const wrapper = {wrapper:true, children:[], hidden:false, style:{}}; this.children.push(wrapper); return wrapper; } };
 	const plugin = {
-		settings: {...DEFAULT_SETTINGS},
+		settings: {...DEFAULT_SETTINGS, ...initial},
 		saves: [],
 		reloads: 0,
 		async saveSettings(patch) {
@@ -245,7 +250,7 @@ test('reopened controls reflect late committed values but do not overwrite a new
 });
 
 test('scope control and custom property pair validate without committing invalid drafts', async () => {
-  const { plugin, containerEl } = fixture();
+  const { plugin, containerEl } = fixture({showCustomNoteProperties:true});
   const [scope, scopeKey, limitKey, apply] = ['Task focus scope', 'Scope property name', 'Limit property name', 'Save property names'].map(name => findRow(containerEl, name));
   await scope.dropdown.change('note');
   assert.equal(plugin.settings.taskScope, 'note');
@@ -276,7 +281,7 @@ test('invalid stored property names repair only property pair, and a failed draf
   assert.deepEqual(normalizeSettings({
     scopeProperty:' focus mode ', limitProperty:'任务数',
   }), {...DEFAULT_SETTINGS, scopeProperty:'focus mode', limitProperty:'任务数'});
-  const { plugin, containerEl } = fixture();
+  const { plugin, containerEl } = fixture({showCustomNoteProperties:true});
   const [scope, scopeKey, limitKey, apply] = ['Task focus scope', 'Scope property name', 'Limit property name', 'Save property names'].map(name => findRow(containerEl, name));
   plugin.saveSettings = async () => {throw new Error('disk unavailable');};
   type(scopeKey.input,'name: invalid');
@@ -294,12 +299,12 @@ test('invalid stored property names repair only property pair, and a failed draf
 
 
 test('legacy controls preserve existing preferences and save reveal name/value atomically', async () => {
-  const { plugin, containerEl, tab } = fixture();
+  const { plugin, containerEl, tab } = fixture({showCustomNoteProperties:true});
   plugin.settings = {...plugin.settings, highlightFirstTask: false, fadeLastTask: true,
     metadataProperty: 'custom reveal', metadataValue: 3};
   tab.refreshCommittedSettings();
   const find = name => findRow(containerEl, name);
-  const first = find('Highlight first task'), last = find('Fade last focused task');
+  const first = find('Emphasize first task'), last = find('Fade last focused task');
   const key = find('Reveal all property name'), value = find('Reveal all property value'), apply = find('Save reveal settings');
   assert.equal(first.toggle.value, false);
   assert.equal(last.toggle.value, true);
@@ -325,9 +330,9 @@ test('legacy controls preserve existing preferences and save reveal name/value a
 });
 
 test('legacy control failure keeps reveal draft retryable, switches revert, unrelated controls remain usable', async () => {
-  const { plugin, containerEl } = fixture();
+  const { plugin, containerEl } = fixture({showCustomNoteProperties:true});
   const find = name => findRow(containerEl, name);
-  const first = find('Highlight first task'), key = find('Reveal all property name'), value = find('Reveal all property value'), apply = find('Save reveal settings');
+  const first = find('Emphasize first task'), key = find('Reveal all property name'), value = find('Reveal all property value'), apply = find('Save reveal settings');
   const save = plugin.saveSettings.bind(plugin);
   plugin.saveSettings = async () => { throw new Error('disk unavailable'); };
   await first.toggle.change(false);
@@ -350,19 +355,22 @@ test('native sections or accessible legacy headings group every control exactly 
   const { containerEl, tab } = fixture();
   const expected = [
     [undefined, ['Tasks to focus on', 'Task focus scope', 'Blur tasks beyond the limit',
-      'Highlight first task', 'Fade last focused task']],
+      'Emphasize first task', 'Use text color', 'First task text color', 'Use background color', 'First task background color',
+      'Bold first task', 'Underline first task', 'Fade last focused task', 'Customize note properties']],
     ['Reveal all task properties', ['Reveal all property name', 'Reveal all property value', 'Save reveal settings']],
     ['Task settings properties', ['Scope property name', 'Limit property name', 'Save property names']],
   ];
   function verify() {
     if (mode === 'modern') {
-      assert.equal(containerEl.children.length, expected.length, 'all rows are created through native groups');
-      assert.ok(containerEl.children.every(group => group.group));
-      assert.deepEqual(containerEl.children.map(group => [group.heading, group.children.map(row => row.name)]), expected);
+      assert.equal(containerEl.children.length, 2, 'general group plus collapsible property container');
+      const groups = [containerEl.children[0], ...containerEl.children[1].children];
+      assert.ok(groups.every(group => group.group));
+      assert.deepEqual(groups.map(group => [group.heading, group.children.map(row => row.name)]), expected);
     } else {
-      assert.equal(containerEl.children.length, 13, '11 rows, two headings, no general heading');
+      assert.equal(containerEl.children.length, 13, '12 general rows and collapsible property container');
       const sections = [[undefined, []]];
-      for (const row of containerEl.children) {
+      const flat = containerEl.children.flatMap(row => row.wrapper ? row.children : [row]);
+      for (const row of flat) {
         if (row.heading) {
           assert.equal(row.nameEl.attributes.get('role'), 'heading');
           assert.equal(row.nameEl.attributes.get('aria-level'), '2');
@@ -373,7 +381,7 @@ test('native sections or accessible legacy headings group every control exactly 
       }
       assert.deepEqual(sections, expected);
     }
-    assert.equal(rows(containerEl).length, 11);
+    assert.equal(rows(containerEl).length, 18);
     assert.equal(findRow(containerEl, 'Save property names').button.buttonEl.attributes.get('aria-label'),
       'Apply scope and limit property names');
     assert.equal(findRow(containerEl, 'Save reveal settings').button.buttonEl.attributes.get('aria-label'),
@@ -391,11 +399,11 @@ test('visible strings follow host locale, and localized edits retain literal key
   // Keep localization text in catalogs only; verify each rendered row uses its
   // own semantic key, independent of a particular translation's wording.
   const groupKeys = [
-    [undefined, ['countName','scopeName','fadeName','firstName','lastName']],
+    [undefined, ['countName','scopeName','fadeName','firstName','firstTextColorName','firstTextColorPicker','firstBackgroundName','firstBackgroundPicker','firstBoldName','firstUnderlineName','lastName','customPropertiesName']],
     ['revealGroup', ['revealPropertyName','revealValueName','saveRevealName']],
     ['propertiesGroup', ['scopePropertyName','limitPropertyName','savePropertyNamesName']],
   ];
-  const descKeys = ['countDesc','scopeDesc','fadeDesc','firstDesc','lastDesc',
+  const descKeys = ['countDesc','scopeDesc','fadeDesc','firstDesc','firstTextColorDesc','colorDefault','firstBackgroundDesc','colorDefault',undefined,undefined,'lastDesc','customPropertiesDesc',
     'revealPropertyDesc','revealValueDesc','saveRevealDesc',
     'scopePropertyDesc','limitPropertyDesc','savePropertyNamesDesc'];
   const oldLanguage = globalThis.testLanguage;
@@ -406,7 +414,7 @@ test('visible strings follow host locale, and localized edits retain literal key
       const catalog = catalogs[locale];
       const want = {
         groups: groupKeys.map(([heading, rowKeys]) => [heading === undefined ? undefined : catalog[heading], rowKeys.map(key => catalog[key])]),
-        desc: descKeys.map(key => catalog[key]),
+        desc: descKeys.map(key => key === undefined ? undefined : catalog[key]),
         options: [['heading', catalog.scopeHeading], ['note', catalog.scopeNote]],
         apply: catalog.apply, propAria: catalog.propertyNamesApplyAria, revealAria: catalog.revealApplyAria,
         countInvalid: catalog.countInvalid.replace('{count}', '3'),
@@ -415,14 +423,15 @@ test('visible strings follow host locale, and localized edits retain literal key
         propRetry: catalog.propertyNamesRetry, revealNotice: catalog.revealSaveFailed, revealRetry: catalog.revealRetry,
         scopeNotice: catalog.scopeSaveFailed, fadeNotice: catalog.fadeSaveFailed,
       };
-      const { plugin, containerEl, input, feedback } = fixture();
+      const { plugin, containerEl, input, feedback } = fixture({showCustomNoteProperties:true});
       const names = want.groups.flatMap(group => group[1]);
       const all = rows(containerEl);
       assert.deepEqual(all.map(row => row.name), names);
       assert.deepEqual(all.map(row => row.desc), want.desc);
-      assert.deepEqual(containerEl.children.filter(row => mode === 'modern' ? row.group : row.heading)
+      const flat = containerEl.children.flatMap(row => row.wrapper ? row.children : [row]);
+      assert.deepEqual(flat.filter(row => mode === 'modern' ? row.group : row.heading)
         .map(row => mode === 'modern' ? row.heading : row.name), want.groups.slice(mode === 'modern' ? 0 : 1).map(group => group[0]));
-      const [count, scope, fade, first, last, revealKey, revealValue, revealApply, scopeKey, limitKey, propApply] = all;
+      const [count, scope, fade, first, , , , , , , last, , revealKey, revealValue, revealApply, scopeKey, limitKey, propApply] = all;
       assert.deepEqual(scope.dropdown.options, want.options);
       assert.equal(input.attributes.get('aria-label'), count.name);
       for (const row of [scopeKey, limitKey, revealKey, revealValue]) assert.equal(row.input.attributes.get('aria-label'), row.name);
@@ -472,5 +481,87 @@ test('visible strings follow host locale, and localized edits retain literal key
     if (oldLanguage === undefined) delete globalThis.testLanguage;
     else globalThis.testLanguage = oldLanguage;
   }
+});
+
+
+test('custom note control visibility is default off, persists across reopen, and failed save does not expose or lose controls', async () => {
+  const { plugin, tab, containerEl } = fixture();
+  const find = name => findRow(containerEl, name);
+  const wrapper = () => containerEl.children.find(row => row.wrapper);
+  assert.equal(plugin.settings.showCustomNoteProperties, false);
+  assert.equal(wrapper().hidden, true);
+  assert.equal(wrapper().style.display, 'none');
+  const realSave = plugin.saveSettings.bind(plugin);
+  plugin.saveSettings = async () => { throw new Error('disk unavailable'); };
+  await find('Customize note properties').toggle.change(true);
+  assert.equal(wrapper().hidden, true);
+  assert.equal(find('Customize note properties').toggle.value, false);
+  assert.deepEqual(globalThis.testNotices, [catalogs.en.customPropertiesSaveFailed]);
+  plugin.saveSettings = realSave;
+  await find('Customize note properties').toggle.change(true);
+  assert.equal(wrapper().hidden, false);
+  assert.equal(wrapper().style.display, '');
+  type(find('Scope property name').input, 'my_scope');
+  await find('Save property names').button.click();
+  await find('Customize note properties').toggle.change(false);
+  assert.equal(wrapper().hidden, true);
+  assert.equal(plugin.settings.scopeProperty, 'my_scope');
+  tab.hide(); tab.display();
+  assert.equal(wrapper().hidden, true);
+  assert.equal(find('Scope property name').input.value, 'my_scope');
+  await find('Customize note properties').toggle.change(true);
+  tab.hide(); tab.display();
+  assert.equal(wrapper().hidden, false);
+  assert.equal(find('Customize note properties').toggle.value, true);
+});
+
+test('first-task optional colors and style controls follow committed emphasis, reset to default, and retain settings', async () => {
+  const { plugin, tab, containerEl } = fixture();
+  const find = name => findRow(containerEl, name);
+  const hidden = name => find(name).settingEl.hidden;
+  assert.equal(hidden('Use text color'), false);
+  assert.equal(hidden('First task text color'), true);
+  assert.equal(hidden('First task background color'), false);
+  assert.equal(find('Use text color').toggle.value, false);
+  assert.equal(find('Use background color').toggle.value, true);
+  assert.equal(find('Bold first task').toggle.value, false);
+  assert.equal(find('Underline first task').toggle.value, false);
+  assert.equal(find('First task background color').desc, catalogs.en.colorDefault);
+  await find('Use text color').toggle.change(true);
+  assert.equal(hidden('First task text color'), false);
+  const textRow = find('First task text color');
+  if (mode === 'modern') {
+    await textRow.picker.change('#ABCDEF');
+  } else {
+    type(textRow.input, 'red; position:absolute');
+    enter(textRow.input);
+    assert.equal(textRow.input.attributes.get('aria-invalid'), 'true');
+    assert.equal(plugin.settings.firstTaskTextColor, null);
+    type(textRow.input, '#ABCDEF'); enter(textRow.input); await settle();
+  }
+  assert.equal(plugin.settings.firstTaskTextColor, '#abcdef');
+  const save = plugin.saveSettings.bind(plugin);
+  plugin.saveSettings = async () => { throw new Error('disk unavailable'); };
+  if (mode === 'modern') await textRow.picker.change('#aabbcc');
+  else { type(textRow.input, '#aabbcc'); enter(textRow.input); await settle(); }
+  assert.equal(plugin.settings.firstTaskTextColor, '#abcdef');
+  assert.equal(mode === 'modern' ? textRow.picker.value : textRow.input.value, '#abcdef');
+  plugin.saveSettings = save;
+  await textRow.button.click();
+  assert.equal(plugin.settings.firstTaskTextColor, null);
+  assert.equal(textRow.desc, catalogs.en.colorDefault);
+  await find('Use background color').toggle.change(false);
+  assert.equal(hidden('First task background color'), true);
+  await find('Bold first task').toggle.change(true);
+  await find('Underline first task').toggle.change(true);
+  await find('Emphasize first task').toggle.change(false);
+  for (const name of ['Use text color','First task text color','Use background color','First task background color','Bold first task','Underline first task']) assert.equal(hidden(name), true, name);
+  tab.hide(); tab.display();
+  assert.equal(hidden('Use text color'), true);
+  await find('Emphasize first task').toggle.change(true);
+  assert.equal(find('Use text color').toggle.value, true);
+  assert.equal(find('Use background color').toggle.value, false);
+  assert.equal(find('Bold first task').toggle.value, true);
+  assert.equal(find('Underline first task').toggle.value, true);
 });
 }

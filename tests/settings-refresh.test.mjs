@@ -11,13 +11,15 @@ const result = await build({
     setup(builder) {
       builder.onResolve({ filter: /^obsidian$/ }, () => ({ path: 'host', namespace: 'mock' }));
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
-        contents: 'export const Platform = { get isMobile() { return globalThis.__taskFocusTestMobile === true; } }; export class Plugin {} export class PluginSettingTab {} export class Setting {} export class MarkdownView {} export const editorInfoField=undefined, editorViewField=undefined; export class Notice { constructor(message) { globalThis.testRuntimeNotices?.push(message); } } export function setIcon() {} export function getLanguage() { return globalThis.testLanguage; }',
+        contents: 'export const Platform = { get isMobile() { return globalThis.__taskFocusTestMobile === true; } }; export class Plugin {} export class PluginSettingTab {} export class Setting {} export class MarkdownView {} export const editorInfoField=undefined, editorViewField=undefined; export class Notice { constructor(message) { globalThis.testRuntimeNotices?.push(message); } } export function setIcon() {} export function getLanguage() { return globalThis.testLanguage; } export function requireApiVersion() { return false; }',
       }));
     },
   }],
 });
 const defaults = { taskScope: 'heading', scopeProperty: 'task_scope', limitProperty: 'task_limit',
-  highlightFirstTask: true, fadeLastTask: true, metadataProperty: 'reveal_tasks', metadataValue: true };
+  highlightFirstTask: true, fadeLastTask: true, metadataProperty: 'reveal_tasks', metadataValue: true,
+  showCustomNoteProperties:false, firstTaskTextColorEnabled:false, firstTaskTextColor:null,
+  firstTaskBackgroundEnabled:true, firstTaskBackgroundColor:null, firstTaskBold:false, firstTaskUnderline:false };
 const { default: DecoratorPlugin, catalogs } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
 
 test('refresh uses a single registered extension array and coalesces updates without changing note content', () => {
@@ -376,4 +378,31 @@ test('partial historical default collisions neither auto-save nor lose the custo
     await assert.rejects(reopened.saveSettings({scopeProperty:limitProperty.toUpperCase()}),/duplicate/);
     assert.equal(writes.length,1,'explicit duplicate Apply remains rejected');
   }
+});
+
+
+test('visibility-only writes persist and survive restart without editor reconfigure; appearance writes still refresh', async () => {
+  let disk = { ...defaults, displayTaskNumber:3, enableTaskFade:true, scopeProperty:'mine', limitProperty:'limit',
+    metadataProperty:'custom-reveal', unknown:{keep:true} };
+  const plugin = new DecoratorPlugin(); let reloads=0, status=0, sync=0;
+  plugin.loadData = async () => structuredClone(disk);
+  plugin.saveData = async payload => {disk=structuredClone(payload);};
+  plugin.reloadTaskMarkerExtension = () => {reloads++;};
+  plugin.updateStatusBarItem = () => {status++;};
+  plugin.settingsTab = {refreshCommittedSettings(){sync++;}};
+  await plugin.loadSettings();
+  await plugin.saveSettings({showCustomNoteProperties:true});
+  assert.equal(disk.showCustomNoteProperties,true); assert.equal(reloads,0); assert.equal(status,0);assert.equal(sync,1);
+  assert.equal(plugin.sharedSettings.current.showCustomNoteProperties,true);
+  assert.equal(disk.scopeProperty,'mine');assert.equal(disk.metadataProperty,'custom-reveal');
+  plugin.saveData=async ()=>{throw Error('disk full')};
+  await assert.rejects(plugin.saveSettings({showCustomNoteProperties:false}), /disk full/);
+  assert.equal(plugin.settings.showCustomNoteProperties,true); assert.equal(reloads,0);assert.equal(disk.showCustomNoteProperties,true);
+  plugin.saveData=async payload=>{disk=structuredClone(payload);};
+  await plugin.saveSettings({firstTaskTextColorEnabled:true,firstTaskTextColor:'#AABBCC',firstTaskBold:true});
+  assert.equal(reloads,1);assert.equal(disk.firstTaskTextColor,'#aabbcc');assert.equal(disk.firstTaskBold,true);
+  const reopened=new DecoratorPlugin();reopened.loadData=async ()=>structuredClone(disk);await reopened.loadSettings();
+  assert.equal(reopened.settings.showCustomNoteProperties,true);
+  assert.equal(reopened.settings.firstTaskTextColor,'#aabbcc');assert.equal(reopened.settings.firstTaskBold,true);
+  assert.equal(reopened.settings.scopeProperty,'mine');assert.deepEqual(disk.unknown,{keep:true});
 });

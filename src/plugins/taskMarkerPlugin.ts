@@ -12,6 +12,7 @@ import {
 import { DEFAULT_SETTINGS, effectiveTaskSettings, sameDisplaySettings, type DecoratorPluginSettings, type TaskDisplaySettings } from '../settings-values';
 import type { NoteSettingsSource } from './noteSettingsSource';
 import { TaskMarkerIndex, visibleLastLine } from './taskMarkerIndex';
+import { firstTaskStyle } from './firstTaskStyle';
 
 class TaskMarkerPlugin implements PluginValue {
   decorations: DecorationSet;
@@ -102,8 +103,10 @@ class TaskMarkerPlugin implements PluginValue {
     this.index.refresh(view.state, wanted, changedLine, reconfigured);
     if (this.index.throughLine < wanted) this.scheduleMore(view);
     const builder = new RangeSetBuilder<Decoration>();
+    const appearance = firstTaskStyle(this.effective);
     for (const mark of this.index.marks(view.state, view.visibleRanges, this.effective)) {
-      builder.add(mark.from, mark.to, Decoration.mark({ class: mark.className }));
+      const style = appearance && /(?:^| )task-num-1(?: |$)/.test(mark.className) ? appearance : undefined;
+      builder.add(mark.from, mark.to, Decoration.mark({ class: mark.className, ...(style ? { attributes: { style } } : {}) }));
     }
     return builder.finish();
   }

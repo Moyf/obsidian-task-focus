@@ -36,7 +36,8 @@ const fixture = StreamLanguage.define({
 });
 
 const settings = { displayTaskNumber: 3, enableTaskFade: true, taskScope: 'heading' as const,
-  highlightFirstTask: true, fadeLastTask: true };
+  highlightFirstTask: true, fadeLastTask: true, firstTaskTextColorEnabled:false, firstTaskTextColor:null,
+  firstTaskBackgroundEnabled:true, firstTaskBackgroundColor:null, firstTaskBold:false, firstTaskUnderline:false };
 
 function ready(state: EditorState, upto = state.doc.length): EditorState {
   assert.ok(ensureSyntaxTree(state, upto, 2000));

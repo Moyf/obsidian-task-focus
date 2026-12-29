@@ -12,10 +12,19 @@ export interface DecoratorPluginSettings {
 	fadeLastTask: boolean;
 	metadataProperty: string;
 	metadataValue: MetadataValue;
+	showCustomNoteProperties: boolean;
+	firstTaskTextColorEnabled: boolean;
+	firstTaskTextColor: string | null;
+	firstTaskBackgroundEnabled: boolean;
+	firstTaskBackgroundColor: string | null;
+	firstTaskBold: boolean;
+	firstTaskUnderline: boolean;
 }
 
 export type TaskDisplaySettings = Pick<DecoratorPluginSettings,
-	'displayTaskNumber' | 'enableTaskFade' | 'taskScope' | 'highlightFirstTask' | 'fadeLastTask'>;
+	'displayTaskNumber' | 'enableTaskFade' | 'taskScope' | 'highlightFirstTask' | 'fadeLastTask'
+	| 'firstTaskTextColorEnabled' | 'firstTaskTextColor' | 'firstTaskBackgroundEnabled'
+	| 'firstTaskBackgroundColor' | 'firstTaskBold' | 'firstTaskUnderline'>;
 
 export const DEFAULT_SETTINGS: DecoratorPluginSettings = {
 	displayTaskNumber: 3,
@@ -27,6 +36,13 @@ export const DEFAULT_SETTINGS: DecoratorPluginSettings = {
 	fadeLastTask: true,
 	metadataProperty: 'reveal_tasks',
 	metadataValue: true,
+	showCustomNoteProperties: false,
+	firstTaskTextColorEnabled: false,
+	firstTaskTextColor: null,
+	firstTaskBackgroundEnabled: true,
+	firstTaskBackgroundColor: null,
+	firstTaskBold: false,
+	firstTaskUnderline: false,
 };
 
 /** A task count must be an exact, positive safe integer, not a parsed prefix. */
@@ -60,6 +76,15 @@ export function parsePropertyNames(scope: string, limit: string): PropertyNames 
 function isMetadataValue(value: unknown): value is MetadataValue {
 	return typeof value === 'string' || typeof value === 'boolean'
 		|| (typeof value === 'number' && Number.isFinite(value));
+}
+
+/** Only a six-digit hex color is allowed to enter an inline decoration style. Null uses the default. */
+export function normalizeHexColor(value: unknown): string | null {
+	return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null;
+}
+
+function booleanPreference(value: unknown, fallback: boolean): boolean {
+	return typeof value === 'boolean' ? value : fallback;
 }
 
 /** Read saved JSON without letting unknown fields enter the runtime settings. */
@@ -96,10 +121,22 @@ export function normalizeSettings(value: unknown): DecoratorPluginSettings {
 		metadataProperty: typeof stored.metadataProperty === 'string' && stored.metadataProperty.trim()
 			? stored.metadataProperty : DEFAULT_SETTINGS.metadataProperty,
 		metadataValue: isMetadataValue(stored.metadataValue) ? stored.metadataValue : DEFAULT_SETTINGS.metadataValue,
+		showCustomNoteProperties: booleanPreference(stored.showCustomNoteProperties, DEFAULT_SETTINGS.showCustomNoteProperties),
+		firstTaskTextColorEnabled: booleanPreference(stored.firstTaskTextColorEnabled, DEFAULT_SETTINGS.firstTaskTextColorEnabled),
+		firstTaskTextColor: normalizeHexColor(stored.firstTaskTextColor),
+		firstTaskBackgroundEnabled: booleanPreference(stored.firstTaskBackgroundEnabled, DEFAULT_SETTINGS.firstTaskBackgroundEnabled),
+		firstTaskBackgroundColor: normalizeHexColor(stored.firstTaskBackgroundColor),
+		firstTaskBold: booleanPreference(stored.firstTaskBold, DEFAULT_SETTINGS.firstTaskBold),
+		firstTaskUnderline: booleanPreference(stored.firstTaskUnderline, DEFAULT_SETTINGS.firstTaskUnderline),
 	};
 }
 
 export function sameSettings(a: DecoratorPluginSettings, b: DecoratorPluginSettings): boolean {
+	return a.showCustomNoteProperties === b.showCustomNoteProperties && sameRuntimeSettings(a, b);
+}
+
+/** The controls visibility is not part of the editor decoration configuration. */
+export function sameRuntimeSettings(a: DecoratorPluginSettings, b: DecoratorPluginSettings): boolean {
 	return sameDisplaySettings(a, b)
 		&& a.scopeProperty === b.scopeProperty && a.limitProperty === b.limitProperty
 		&& a.metadataProperty === b.metadataProperty && a.metadataValue === b.metadataValue;
@@ -108,7 +145,12 @@ export function sameSettings(a: DecoratorPluginSettings, b: DecoratorPluginSetti
 export function sameDisplaySettings(a: TaskDisplaySettings, b: TaskDisplaySettings): boolean {
 	return a.displayTaskNumber === b.displayTaskNumber && a.enableTaskFade === b.enableTaskFade
 		&& a.taskScope === b.taskScope && a.highlightFirstTask === b.highlightFirstTask
-		&& a.fadeLastTask === b.fadeLastTask;
+		&& a.fadeLastTask === b.fadeLastTask
+		&& a.firstTaskTextColorEnabled === b.firstTaskTextColorEnabled
+		&& a.firstTaskTextColor === b.firstTaskTextColor
+		&& a.firstTaskBackgroundEnabled === b.firstTaskBackgroundEnabled
+		&& a.firstTaskBackgroundColor === b.firstTaskBackgroundColor
+		&& a.firstTaskBold === b.firstTaskBold && a.firstTaskUnderline === b.firstTaskUnderline;
 }
 
 /** Older builds treated an explicit reveal_tasks boolean as the highest-priority override.
@@ -135,5 +177,11 @@ export function effectiveTaskSettings(global: DecoratorPluginSettings, frontmatt
 		enableTaskFade: global.enableTaskFade && !revealsTasks(global, own),
 		highlightFirstTask: global.highlightFirstTask,
 		fadeLastTask: global.fadeLastTask,
+		firstTaskTextColorEnabled: global.firstTaskTextColorEnabled,
+		firstTaskTextColor: global.firstTaskTextColor,
+		firstTaskBackgroundEnabled: global.firstTaskBackgroundEnabled,
+		firstTaskBackgroundColor: global.firstTaskBackgroundColor,
+		firstTaskBold: global.firstTaskBold,
+		firstTaskUnderline: global.firstTaskUnderline,
 	};
 }

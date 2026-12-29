@@ -81,6 +81,39 @@ function row(view: EditorView, n: number, kind: string) {
 }
 async function run() {
   await sleep(100);
+  // Real CodeMirror marks preserve the user stylesheet by default, then apply
+  // explicit first-task styling only to the first task without writing notes.
+  const style = document.createElement('style');
+  style.textContent = '.cm-editor { --text-accent: rgb(22, 33, 44); } .task-num-1 { background-color: rgb(200, 100, 50) !important; }';
+  document.head.append(style);
+  const firstMark = () => av.dom.querySelector<HTMLElement>('.task-num-1');
+  const firstBefore = firstMark();
+  check(!!firstBefore && !firstBefore.hasAttribute('style'), 'default first task leaves user CSS unchanged');
+  check(getComputedStyle(firstBefore!).backgroundColor === 'rgb(200, 100, 50)', 'existing user background remains');
+  const styleScan = scanned;
+  settingsRef.current = {...settingsRef.current, firstTaskTextColorEnabled:true, firstTaskBackgroundColor:'#123456',
+    firstTaskBold:true, firstTaskUnderline:true};
+  views.forEach(v=>v.dispatch({})); await sleep();
+  const emphasized = firstMark();
+  check(!!emphasized, 'first task remains marked');
+  const computed = getComputedStyle(emphasized!);
+  check(computed.color === 'rgb(22, 33, 44)', 'theme accent foreground');
+  check(computed.backgroundColor === 'rgb(18, 52, 86)', 'explicit custom background overrides user stylesheet');
+  check(Number(computed.fontWeight) >= 700 && computed.textDecorationLine.includes('underline'), 'bold and underline');
+  const second = av.dom.querySelector<HTMLElement>('.task-num-2');
+  check(!!second && !second.hasAttribute('style'), 'other task is not styled');
+  settingsRef.current = {...settingsRef.current, firstTaskTextColor:'#abcdef', firstTaskBackgroundEnabled:false};
+  views.forEach(v=>v.dispatch({})); await sleep();
+  const disabledBg = getComputedStyle(firstMark()!);
+  check(disabledBg.color === 'rgb(171, 205, 239)' && disabledBg.backgroundColor === 'rgba(0, 0, 0, 0)', 'custom text and disabled background');
+  settingsRef.current = {...settingsRef.current, highlightFirstTask:false};
+  views.forEach(v=>v.dispatch({})); await sleep();
+  check(!firstMark(), 'first style disappears when emphasis disabled');
+  settingsRef.current = {...DEFAULT_SETTINGS};
+  views.forEach(v=>v.dispatch({})); await sleep();
+  check(!!firstMark() && !firstMark()!.hasAttribute('style'), 'reset returns to original CSS and no inline style');
+  style.remove();
+  check(scanned === styleScan && changes === 0, 'appearance changes reuse index and do not mutate documents');
   if (!fileField) {
     check(views.every(v => row(v,3,'task-num-2') && row(v,5,'task-num-1')), 'missing exports use global heading settings');
     check(metadataReads === 0, 'no metadata lookup without an editor-to-file association');

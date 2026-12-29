@@ -3,6 +3,7 @@ import { Notice, type TextComponent } from 'obsidian';
 import type { CreateSetting } from './setting-section';
 import type DecoratorPlugin from './main';
 import { DEFAULT_SETTINGS } from './settings-values';
+import { addFirstTaskAppearanceControls } from './appearance-settings-ui';
 
 type VisualSwitch = 'highlightFirstTask' | 'fadeLastTask';
 
@@ -33,6 +34,7 @@ function addVisualSwitch(createSetting: CreateSetting, plugin: DecoratorPlugin, 
 export function addAppearanceControls(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
 	addVisualSwitch(createSetting, plugin, sync, 'highlightFirstTask', t('firstName'),
 		t('firstDesc'), 'firstSaveFailed');
+	addFirstTaskAppearanceControls(createSetting, plugin, sync);
 	addVisualSwitch(createSetting, plugin, sync, 'fadeLastTask', t('lastName'),
 		t('lastDesc'), 'lastSaveFailed');
 }

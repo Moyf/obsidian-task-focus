@@ -23,6 +23,8 @@ supported versions.
 - Tasks beyond the focus limit are blurred, not hidden or removed. Turn **Blur tasks beyond the limit** off to reveal them.
 - When you complete a parent task, all its child items get special styling
 - Only child items (deeper indentation) are affected by parent completion status
+- **Emphasize first task** exposes optional text and background colors, bold, and underline. The default background keeps your stylesheet's existing emphasis; enabled text color defaults to the theme accent. Reset a color to use its default again.
+- **Customize note properties** is off by default and reveals both property settings groups when enabled. The configured note overrides still take effect when the groups are hidden.
 
 ### Per-heading or whole-note focus
 

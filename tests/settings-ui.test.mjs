@@ -271,3 +271,57 @@ test('invalid stored property names repair only property pair, and a failed draf
   assert.equal(scope.dropdown.value, 'heading');
   assert.deepEqual(globalThis.testNotices,['Could not save property names.','Could not save the task scope.']);
 });
+
+
+test('legacy controls preserve existing preferences and save reveal name/value atomically', async () => {
+  const { plugin, containerEl, tab } = fixture();
+  plugin.settings = {...plugin.settings, highlightFirstTask: false, fadeLastTask: true,
+    metadataProperty: 'custom reveal', metadataValue: 3};
+  tab.refreshCommittedSettings();
+  const find = name => containerEl.children.find(row => row.name === name);
+  const first = find('Highlight first task'), last = find('Fade last emphasized task');
+  const key = find('Reveal all property name'), value = find('Reveal all property value'), apply = find('Reveal all override');
+  assert.equal(first.toggle.value, false);
+  assert.equal(last.toggle.value, true);
+  assert.equal(key.input.value, 'custom reveal');
+  assert.equal(value.input.value, '3');
+  await first.toggle.change(true);
+  await last.toggle.change(false);
+  assert.equal(plugin.settings.highlightFirstTask, true);
+  assert.equal(plugin.settings.fadeLastTask, false);
+  type(key.input, 'review tags');
+  assert.equal(plugin.settings.metadataProperty, 'custom reveal');
+  await apply.button.click();
+  assert.equal(plugin.settings.metadataProperty, 'review tags');
+  assert.equal(plugin.settings.metadataValue, 3, 'unchanged stored value retains primitive type');
+  type(value.input, 'false');
+  await apply.button.click();
+  assert.equal(plugin.settings.metadataValue, false);
+  type(key.input, '');
+  type(value.input, '');
+  await apply.button.click();
+  assert.equal(plugin.settings.metadataProperty, DEFAULT_SETTINGS.metadataProperty);
+  assert.equal(plugin.settings.metadataValue, true);
+});
+
+test('legacy control failure keeps reveal draft retryable, switches revert, unrelated controls remain usable', async () => {
+  const { plugin, containerEl } = fixture();
+  const find = name => containerEl.children.find(row => row.name === name);
+  const first = find('Highlight first task'), key = find('Reveal all property name'), value = find('Reveal all property value'), apply = find('Reveal all override');
+  const save = plugin.saveSettings.bind(plugin);
+  plugin.saveSettings = async () => { throw new Error('disk unavailable'); };
+  await first.toggle.change(false);
+  assert.equal(first.toggle.value, true);
+  type(key.input, 'review tags');
+  type(value.input, 'review');
+  await apply.button.click();
+  assert.equal(plugin.settings.metadataProperty, 'reveal_tasks');
+  assert.equal(key.input.value, 'review tags');
+  assert.equal(value.input.value, 'review');
+  assert.match(apply.descEl.children[0].textContent, /retry/);
+  plugin.saveSettings = save;
+  await apply.button.click();
+  assert.equal(plugin.settings.metadataProperty, 'review tags');
+  assert.equal(plugin.settings.metadataValue, 'review');
+  assert.equal(apply.descEl.children[0].hidden, true);
+});

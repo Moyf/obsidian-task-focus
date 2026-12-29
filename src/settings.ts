@@ -2,6 +2,7 @@ import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
 import type DecoratorPlugin from './main';
 import { isTaskScope, parseDisplayTaskNumber } from './settings-values';
 import { addPropertyControls } from './property-settings-ui';
+import { addLegacyControls } from './legacy-settings-ui';
 
 export { DEFAULT_SETTINGS, normalizeSettings } from './settings-values';
 export type { DecoratorPluginSettings } from './settings-values';
@@ -158,6 +159,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 					});
 			});
 		addPropertyControls(containerEl, this.plugin, this.syncCommittedControls);
+		addLegacyControls(containerEl, this.plugin, this.syncCommittedControls);
 
 	}
 }

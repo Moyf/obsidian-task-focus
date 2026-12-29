@@ -35,7 +35,8 @@ const fixture = StreamLanguage.define({
   },
 });
 
-const settings = { displayTaskNumber: 3, enableTaskFade: true, taskScope: 'heading' as const };
+const settings = { displayTaskNumber: 3, enableTaskFade: true, taskScope: 'heading' as const,
+  highlightFirstTask: true, fadeLastTask: true };
 
 function ready(state: EditorState, upto = state.doc.length): EditorState {
   assert.ok(ensureSyntaxTree(state, upto, 2000));
@@ -87,8 +88,8 @@ void test('only the status marker completes children; both tab/space list types 
   const index = new TaskMarkerIndex();
   index.refresh(state, 10);
   assert.deepEqual(classes(index, state, 3), []);
-  assert.deepEqual(classes(index, state, 5), ['task-marker-highlight task-num-3 task-num-last completed-task-child']);
-  assert.deepEqual(classes(index, state, 6), ['completed-task-child-list task-num-last-child']);
+  assert.deepEqual(classes(index, state, 5), ['task-marker-highlight task-num-3 task-num-last task-num-last-fade completed-task-child']);
+  assert.deepEqual(classes(index, state, 6), ['completed-task-child-list task-num-last-child task-num-last-fade-child']);
   assert.deepEqual(classes(index, state, 8), []);
   assert.deepEqual(classes(index, state, 10), ['task-marker-fade-child']);
   assert.deepEqual(index.marks(state, [range(state, 10)], { ...settings, enableTaskFade: false }), []);
@@ -102,7 +103,7 @@ void test('empty tasks consume the existing ordinal; headers and fences do not i
   assert.deepEqual(classes(index, state, 2), []);
   assert.deepEqual(classes(index, state, 3), ['task-marker-highlight task-num-2']);
   assert.deepEqual(classes(index, state, 5), []);
-  assert.deepEqual(classes(index, state, 8), ['task-marker-highlight task-num-3 task-num-last']);
+  assert.deepEqual(classes(index, state, 8), ['task-marker-highlight task-num-3 task-num-last task-num-last-fade']);
   assert.deepEqual(classes(index, state, 9), ['task-marker-fade']);
 });
 
@@ -121,7 +122,7 @@ void test('an earlier task edit invalidates its suffix but a bottom edit retains
   assert.equal(index.refresh(state, 4, 1), 4);
   assert.deepEqual(classes(index, state, 4), ['task-marker-highlight task-num-2']);
   assert.equal(index.refresh(state, 5), 1);
-  assert.deepEqual(classes(index, state, 5), ['task-marker-highlight task-num-3 task-num-last']);
+  assert.deepEqual(classes(index, state, 5), ['task-marker-highlight task-num-3 task-num-last task-num-last-fade']);
 });
 
 void test('incomplete syntax never numbers an unparsed distant viewport; publication enables it', () => {
@@ -175,7 +176,7 @@ void test('tab size and language/options reconfiguration invalidate old ancestor
   const index = new TaskMarkerIndex();
   index.refresh(state, 4);
   const classes2 = () => index.marks(state, [range(state, 4)], settings2).map(mark => mark.className);
-  assert.deepEqual(classes2(), ['completed-task-child-list task-num-last-child']);
+  assert.deepEqual(classes2(), ['completed-task-child-list task-num-last-child task-num-last-fade-child']);
   state = ready(state.update({ effects: indentation.reconfigure(EditorState.tabSize.of(2)) }).state);
   assert.equal(index.refresh(state, 4, undefined, true), 4);
   assert.deepEqual(classes2(), ['completed-task-child-list']);
@@ -195,8 +196,8 @@ void test('whole-note ordinal spans headings while heading ancestry resets and c
   const notes = (line: number) => index.marks(state, [range(state, line)], whole).map(mark => mark.className);
   assert.equal(index.refresh(state, 9), 0);
   assert.deepEqual(notes(6), []);
-  assert.deepEqual(notes(7), ['task-marker-highlight task-num-3 task-num-last']);
-  assert.deepEqual(notes(8), ['task-num-last-child']);
+  assert.deepEqual(notes(7), ['task-marker-highlight task-num-3 task-num-last task-num-last-fade']);
+  assert.deepEqual(notes(8), ['task-num-last-child task-num-last-fade-child']);
   assert.deepEqual(notes(9), ['task-marker-fade']);
   const folded = index.marks(state, [range(state, 2), range(state, 7, 9)], whole);
   assert.match(folded[1]?.className ?? '', /task-num-3/);
@@ -215,4 +216,27 @@ void test('large note maintains note ordinal across chunks and after an edit bef
   while (index.throughLine < state.doc.lines) index.refresh(state, state.doc.lines);
   assert.deepEqual(index.marks(state, [range(state, state.doc.lines)], whole).map(m => m.className),
     ['task-marker-highlight task-num-1402']);
+});
+
+
+void test('legacy independent appearance switches preserve counts, limit=1 semantics and completed children', () => {
+  const state = stateOf(['# A', '- [x] First', '  - ordinary child', '- [ ] Second', '- [ ] Third',
+    '  - ordinary child', '# B', '- [ ] Fourth']);
+  const index = new TaskMarkerIndex();
+  assert.equal(index.refresh(state, 8), 8);
+  const classesFor = (line: number, overrides: Partial<typeof settings> & { taskScope?: 'heading' | 'note' }) =>
+    index.marks(state, [range(state, line)], { ...settings, ...overrides }).map(mark => mark.className);
+  assert.deepEqual(classesFor(2, { highlightFirstTask: false }), []);
+  assert.deepEqual(classesFor(4, { highlightFirstTask: false }), ['task-marker-highlight task-num-2']);
+  assert.deepEqual(classesFor(5, { fadeLastTask: false }), ['task-marker-highlight task-num-3']);
+  assert.deepEqual(classesFor(6, { fadeLastTask: false }), []);
+  const firstIsLast = { displayTaskNumber: 1, highlightFirstTask: false };
+  assert.deepEqual(classesFor(2, firstIsLast), ['task-marker-highlight task-num-last task-num-last-fade']);
+  assert.deepEqual(classesFor(3, firstIsLast), ['completed-task-child-list task-num-last-child task-num-last-fade-child']);
+  assert.deepEqual(classesFor(2, { ...firstIsLast, enableTaskFade: false }), []);
+  assert.deepEqual(classesFor(3, { ...firstIsLast, enableTaskFade: false }), ['completed-task-child-list']);
+  assert.deepEqual(classesFor(4, { ...firstIsLast, enableTaskFade: false }), []);
+  assert.deepEqual(classesFor(2, { ...firstIsLast, fadeLastTask: false }), []);
+  assert.deepEqual(classesFor(4, { ...firstIsLast, fadeLastTask: false }), ['task-marker-fade']);
+  assert.equal(index.refresh(state, 8), 0);
 });

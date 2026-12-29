@@ -14,15 +14,15 @@ Formerly Task Decorator in [Moyf/add-decorations](https://github.com/Moyf/add-de
 
 ## How it works
 
-Settings are organized into an untitled task appearance group, reveal-all task
-properties, and task settings properties, using Obsidian's built-in setting
-groups where available (1.11+), and standard settings headings on earlier
-supported versions.
+Start with the task count and scope, then choose whether to emphasize the first task, dim the last focused task, or blur tasks beyond the limit.
 
 - Set **Tasks to focus on** to a positive whole number. Press Enter or leave the field to apply; invalid input leaves the previous number in use.
 - Tasks beyond the focus limit are blurred, not hidden or removed. Turn **Blur tasks beyond the limit** off to reveal them.
 - When you complete a parent task, all its child items get special styling
 - Only child items (deeper indentation) are affected by parent completion status
+- **Emphasize first task** exposes optional text and background colors, background opacity, and bold text. The default background keeps your stylesheet's existing emphasis; enabled text color defaults to the theme accent. Enter #RGB, #RGBA, #RRGGBB, #RRGGBBAA or a theme variable like var(--color-accent). Press Enter or leave the field to save. Selecting a color replaces the value with opaque RGB. Background opacity multiplies any color alpha. Reset to restore stylesheet defaults.
+- On Obsidian 1.13 and later, **Custom styles** opens separate pages for emphasized and dimmed tasks. The last focused task and blurred tasks have independent opacity sliders. Enable **Customize note properties** to open the property configuration page. Visible settings can be found through Obsidian settings search. Older versions show these controls inline.
+- **Customize note properties** is off by default and reveals both property settings groups when enabled. The configured note overrides still take effect when the groups are hidden.
 
 ### Per-heading or whole-note focus
 
@@ -67,11 +67,11 @@ task_limit: 5
 
 Existing task counts, fade preference, first-task highlight and last-task fade switches,
 and reveal-all property names and values are retained. New installations default to
-first-task highlighting and last-task fading when task fading is active. The old
+first-task highlighting and last-task fading. The last focused task can be dimmed even when blur is off. The old
 highlight-first and fade-last commands are available alongside their settings.
 Unrecognized saved settings are preserved across changes as well.
 
-A note containing `reveal_tasks: true` shows all tasks without blurring them. For
+A note containing `reveal_tasks: true` shows all tasks without blurring or dimming them. For
 compatibility with older builds, an explicit `reveal_tasks` checkbox (true or false)
 takes precedence over the configurable reveal-all property. Otherwise, configure
 **Reveal all property name** and **Reveal all property value** and select **Apply**.
@@ -102,3 +102,7 @@ Run `node --test tests/i18n.test.mjs tests/settings-ui.test.mjs` after changes.
 Task Focus runs locally in the Markdown editor. It does not send note contents or settings to any server, collect telemetry, require an account, or access files outside your vault. Blurred tasks remain editable; the plugin does not rewrite your note text. The status bar toggle is desktop-only; the command and settings are available without it. Mobile has not yet been tested.
 
 Licensed under [0-BSD](LICENSE), retaining the original Obsidian sample plugin copyright.
+
+### Local preview
+
+With Node.js 22 or later, set `VAULT_PATH` in `../.env` to a vault with an existing Task Focus installation. Back up the plugin folder before running `npm run build:local`. This replaces the installed JavaScript, updates the managed CSS section and creates a hot-reload marker. It retains the installed manifest, personal CSS and settings. Use the release assets for a version upgrade.

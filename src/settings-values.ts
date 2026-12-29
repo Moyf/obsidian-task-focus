@@ -12,10 +12,21 @@ export interface DecoratorPluginSettings {
 	fadeLastTask: boolean;
 	metadataProperty: string;
 	metadataValue: MetadataValue;
+	showCustomNoteProperties: boolean;
+	firstTaskTextColorEnabled: boolean;
+	firstTaskTextColor: string | null;
+	firstTaskBackgroundEnabled: boolean;
+	firstTaskBackgroundColor: string | null;
+	firstTaskBold: boolean;
+	backgroundOpacity: number | null;
+	fadeOpacity: number | null;
+	lastTaskOpacity: number | null;
 }
 
 export type TaskDisplaySettings = Pick<DecoratorPluginSettings,
-	'displayTaskNumber' | 'enableTaskFade' | 'taskScope' | 'highlightFirstTask' | 'fadeLastTask'>;
+	'displayTaskNumber' | 'enableTaskFade' | 'taskScope' | 'highlightFirstTask' | 'fadeLastTask'
+	| 'firstTaskTextColorEnabled' | 'firstTaskTextColor' | 'firstTaskBackgroundEnabled'
+	| 'firstTaskBackgroundColor' | 'firstTaskBold' | 'backgroundOpacity' | 'fadeOpacity' | 'lastTaskOpacity'>;
 
 export const DEFAULT_SETTINGS: DecoratorPluginSettings = {
 	displayTaskNumber: 3,
@@ -27,6 +38,15 @@ export const DEFAULT_SETTINGS: DecoratorPluginSettings = {
 	fadeLastTask: true,
 	metadataProperty: 'reveal_tasks',
 	metadataValue: true,
+	showCustomNoteProperties: false,
+	firstTaskTextColorEnabled: false,
+	firstTaskTextColor: null,
+	firstTaskBackgroundEnabled: true,
+	firstTaskBackgroundColor: null,
+	firstTaskBold: false,
+	backgroundOpacity: null,
+	fadeOpacity: null,
+	lastTaskOpacity: null,
 };
 
 /** A task count must be an exact, positive safe integer, not a parsed prefix. */
@@ -60,6 +80,21 @@ export function parsePropertyNames(scope: string, limit: string): PropertyNames 
 function isMetadataValue(value: unknown): value is MetadataValue {
 	return typeof value === 'string' || typeof value === 'boolean'
 		|| (typeof value === 'number' && Number.isFinite(value));
+}
+
+function opacity(value: unknown): number | null {
+	return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100 ? value : null;
+}
+
+/** Accept one color token only. CSS variable names are case sensitive. */
+export function normalizeColor(value: unknown): string | null {
+	if (typeof value !== 'string') return null;
+	if (/^#[\da-f]{3,4}$|^#[\da-f]{6}([\da-f]{2})?$/i.test(value)) return value.toLowerCase();
+	return /^var\(--[\w-]+\)$/.test(value) ? value : null;
+}
+
+function booleanPreference(value: unknown, fallback: boolean): boolean {
+	return typeof value === 'boolean' ? value : fallback;
 }
 
 /** Read saved JSON without letting unknown fields enter the runtime settings. */
@@ -96,10 +131,24 @@ export function normalizeSettings(value: unknown): DecoratorPluginSettings {
 		metadataProperty: typeof stored.metadataProperty === 'string' && stored.metadataProperty.trim()
 			? stored.metadataProperty : DEFAULT_SETTINGS.metadataProperty,
 		metadataValue: isMetadataValue(stored.metadataValue) ? stored.metadataValue : DEFAULT_SETTINGS.metadataValue,
+		showCustomNoteProperties: booleanPreference(stored.showCustomNoteProperties, DEFAULT_SETTINGS.showCustomNoteProperties),
+		firstTaskTextColorEnabled: booleanPreference(stored.firstTaskTextColorEnabled, DEFAULT_SETTINGS.firstTaskTextColorEnabled),
+		firstTaskTextColor: normalizeColor(stored.firstTaskTextColor),
+		firstTaskBackgroundEnabled: booleanPreference(stored.firstTaskBackgroundEnabled, DEFAULT_SETTINGS.firstTaskBackgroundEnabled),
+		firstTaskBackgroundColor: normalizeColor(stored.firstTaskBackgroundColor),
+		firstTaskBold: booleanPreference(stored.firstTaskBold, DEFAULT_SETTINGS.firstTaskBold),
+		backgroundOpacity: opacity(stored.backgroundOpacity),
+		fadeOpacity: opacity(stored.fadeOpacity),
+		lastTaskOpacity: opacity(stored.lastTaskOpacity),
 	};
 }
 
 export function sameSettings(a: DecoratorPluginSettings, b: DecoratorPluginSettings): boolean {
+	return a.showCustomNoteProperties === b.showCustomNoteProperties && sameRuntimeSettings(a, b);
+}
+
+/** The controls visibility is not part of the editor decoration configuration. */
+export function sameRuntimeSettings(a: DecoratorPluginSettings, b: DecoratorPluginSettings): boolean {
 	return sameDisplaySettings(a, b)
 		&& a.scopeProperty === b.scopeProperty && a.limitProperty === b.limitProperty
 		&& a.metadataProperty === b.metadataProperty && a.metadataValue === b.metadataValue;
@@ -108,7 +157,15 @@ export function sameSettings(a: DecoratorPluginSettings, b: DecoratorPluginSetti
 export function sameDisplaySettings(a: TaskDisplaySettings, b: TaskDisplaySettings): boolean {
 	return a.displayTaskNumber === b.displayTaskNumber && a.enableTaskFade === b.enableTaskFade
 		&& a.taskScope === b.taskScope && a.highlightFirstTask === b.highlightFirstTask
-		&& a.fadeLastTask === b.fadeLastTask;
+		&& a.fadeLastTask === b.fadeLastTask
+		&& a.firstTaskTextColorEnabled === b.firstTaskTextColorEnabled
+		&& a.firstTaskTextColor === b.firstTaskTextColor
+		&& a.firstTaskBackgroundEnabled === b.firstTaskBackgroundEnabled
+		&& a.firstTaskBackgroundColor === b.firstTaskBackgroundColor
+		&& a.firstTaskBold === b.firstTaskBold
+		&& a.backgroundOpacity === b.backgroundOpacity
+		&& a.fadeOpacity === b.fadeOpacity
+		&& a.lastTaskOpacity === b.lastTaskOpacity;
 }
 
 /** Older builds treated an explicit reveal_tasks boolean as the highest-priority override.
@@ -129,11 +186,20 @@ export function effectiveTaskSettings(global: DecoratorPluginSettings, frontmatt
 		? frontmatter[key] : undefined;
 	const scope = own(global.scopeProperty);
 	const limit = own(global.limitProperty);
+	const reveal = revealsTasks(global, own);
 	return {
 		taskScope: isTaskScope(scope) ? scope : global.taskScope,
 		displayTaskNumber: isTaskLimit(limit) ? limit : global.displayTaskNumber,
-		enableTaskFade: global.enableTaskFade && !revealsTasks(global, own),
+		enableTaskFade: global.enableTaskFade && !reveal,
 		highlightFirstTask: global.highlightFirstTask,
-		fadeLastTask: global.fadeLastTask,
+		fadeLastTask: global.fadeLastTask && !reveal,
+		firstTaskTextColorEnabled: global.firstTaskTextColorEnabled,
+		firstTaskTextColor: global.firstTaskTextColor,
+		firstTaskBackgroundEnabled: global.firstTaskBackgroundEnabled,
+		firstTaskBackgroundColor: global.firstTaskBackgroundColor,
+		firstTaskBold: global.firstTaskBold,
+		backgroundOpacity: global.backgroundOpacity,
+		fadeOpacity: global.fadeOpacity,
+		lastTaskOpacity: global.lastTaskOpacity,
 	};
 }

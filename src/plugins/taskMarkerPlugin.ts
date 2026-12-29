@@ -12,6 +12,7 @@ import {
 import { DEFAULT_SETTINGS, effectiveTaskSettings, sameDisplaySettings, type DecoratorPluginSettings, type TaskDisplaySettings } from '../settings-values';
 import type { NoteSettingsSource } from './noteSettingsSource';
 import { TaskMarkerIndex, visibleLastLine } from './taskMarkerIndex';
+import { firstTaskStyle } from './firstTaskStyle';
 
 class TaskMarkerPlugin implements PluginValue {
   decorations: DecorationSet;
@@ -102,8 +103,18 @@ class TaskMarkerPlugin implements PluginValue {
     this.index.refresh(view.state, wanted, changedLine, reconfigured);
     if (this.index.throughLine < wanted) this.scheduleMore(view);
     const builder = new RangeSetBuilder<Decoration>();
+    const appearance = firstTaskStyle(this.effective);
     for (const mark of this.index.marks(view.state, view.visibleRanges, this.effective)) {
-      builder.add(mark.from, mark.to, Decoration.mark({ class: mark.className }));
+      const classes = mark.className.split(' ');
+      const styles = [];
+      if (appearance && classes.includes('task-num-1')) styles.push(appearance);
+      const opacity = classes.includes('task-num-last') || classes.includes('task-num-last-child')
+        ? this.effective.lastTaskOpacity
+        : classes.includes('task-marker-fade') || classes.includes('task-marker-fade-child')
+          ? this.effective.fadeOpacity : null;
+      if (opacity != null) styles.push('--task-focus-opacity:' + String(opacity / 100));
+      const style = styles.join(';');
+      builder.add(mark.from, mark.to, Decoration.mark({ class: opacity == null ? mark.className : mark.className + ' task-focus-dim', ...(style ? { attributes: { style } } : {}) }));
     }
     return builder.finish();
   }

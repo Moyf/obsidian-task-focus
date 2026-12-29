@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { build } from 'esbuild';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -25,7 +25,7 @@ for (const mode of ['modern', 'legacy', 'missing']) test('per-view metadata even
         },
       }],
     });
-    await writeFile(join(folder,'index.html'), '<!doctype html><meta charset="utf-8"><pre id="result">PENDING</pre><script src="browser.js"></script>');
+    await writeFile(join(folder,'index.html'), '<!doctype html><meta charset="utf-8"><style>' + await readFile('styles.css','utf8') + '</style><pre id="result">PENDING</pre><script src="browser.js"></script>');
     const { chromium } = await import(playwrightModule);
     const browser = await chromium.launch({executablePath, headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
     try {

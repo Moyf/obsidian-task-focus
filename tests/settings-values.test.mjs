@@ -18,7 +18,7 @@ test('legacy reveal matching is typed, independently applies modern overrides, a
   for (const [stored, enableTaskFade] of outcomes) {
     assert.deepEqual(effectiveTaskSettings(settings, {
       'review tags':stored, task_scope:'note', task_limit:2,
-    }), {enableTaskFade, taskScope:'note', displayTaskNumber:2, highlightFirstTask:true, fadeLastTask:true});
+    }), {enableTaskFade, taskScope:'note', displayTaskNumber:2, highlightFirstTask:true, fadeLastTask:enableTaskFade, firstTaskTextColorEnabled:false, firstTaskTextColor:null, firstTaskBackgroundEnabled:true, firstTaskBackgroundColor:null, firstTaskBold:false, backgroundOpacity:null, fadeOpacity:null, lastTaskOpacity:null});
   }
   assert.equal(effectiveTaskSettings(settings, {reveal_tasks:false, 'review tags':true}).enableTaskFade, true);
   assert.equal(effectiveTaskSettings(settings, {reveal_tasks:true, 'review tags':false}).enableTaskFade, false);
@@ -67,6 +67,7 @@ test('only the configured key names affect each scope/limit; no implicit preview
   const modern = {task_scope:'heading',task_limit:1};
   assert.deepEqual(effectiveTaskSettings(DEFAULT_SETTINGS, old), {
     taskScope:'heading', displayTaskNumber:3, enableTaskFade:true, highlightFirstTask:true, fadeLastTask:true,
+    firstTaskTextColorEnabled:false, firstTaskTextColor:null, firstTaskBackgroundEnabled:true, firstTaskBackgroundColor:null, firstTaskBold:false, backgroundOpacity:null, fadeOpacity:null, lastTaskOpacity:null,
   });
   assert.equal(effectiveTaskSettings(DEFAULT_SETTINGS, {...old,...modern}).displayTaskNumber, 1);
   const explicit = normalizeSettings({scopeProperty:'task-focus-scope',limitProperty:'task-focus-limit'});

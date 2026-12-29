@@ -1,7 +1,7 @@
 {
 	"id": "task-decorator",
 	"name": "Task Focus",
-	"version": "0.1.0",
+	"version": "0.3.0",
 	"minAppVersion": "0.15.0",
 	"description": "Highlight important tasks and dim other tasks in the editor.",
 	"author": "Moy",

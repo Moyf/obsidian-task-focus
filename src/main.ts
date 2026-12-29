@@ -3,7 +3,7 @@ import { Notice, Platform, Plugin, setIcon } from 'obsidian';
 import { normalizeSettings, DecoratorPluginSettings, DecorationSettingTab } from './settings';
 import { createTaskMarkerPlugin } from './plugins/taskMarkerPlugin';
 import { createNoteSettingsSource } from './plugins/noteSettingsSource';
-import { parsePropertyNames, sameSettings, savedSettingsRecord } from './settings-values';
+import { parsePropertyNames, sameSettings, sameRuntimeSettings, savedSettingsRecord } from './settings-values';
 
 export default class DecoratorPlugin extends Plugin {
 	settings: DecoratorPluginSettings;
@@ -81,6 +81,7 @@ export default class DecoratorPlugin extends Plugin {
 			if (!parsePropertyNames(candidate.scopeProperty, candidate.limitProperty)) throw new Error('Invalid or duplicate property names.');
 			const next = normalizeSettings(candidate);
 			if (sameSettings(next, this.settings)) return;
+			const runtimeChanged = !sameRuntimeSettings(next, this.settings);
 			const payload = { ...this.storedData, ...next };
 			await this.saveData(payload);
 			this.storedData = payload;
@@ -88,8 +89,13 @@ export default class DecoratorPlugin extends Plugin {
 			if (this.disposed) return;
 			// Refresh errors are not disk-write failures: the settings are already saved.
 			try {
-				this.reloadTaskMarkerExtension();
-				this.updateStatusBarItem();
+				if (runtimeChanged) {
+					this.reloadTaskMarkerExtension();
+					this.updateStatusBarItem();
+				} else {
+					// A visibility-only change does not reconfigure editors.
+					this.sharedSettings.current = { ...next };
+				}
 				this.settingsTab?.refreshCommittedSettings();
 			} catch (error) {
 				console.error('Task Focus settings saved, but refresh failed:', error);

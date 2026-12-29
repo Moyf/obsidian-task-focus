@@ -86,14 +86,13 @@ export function visibleLastLine(state: EditorState, ranges: readonly Span[]): nu
 function classFor(entry: Entry, settings: TaskDisplaySettings): string {
   const classes: string[] = [];
   const { displayTaskNumber: limit, enableTaskFade, taskScope, highlightFirstTask, fadeLastTask } = settings;
-  const dimLast = fadeLastTask && enableTaskFade;
   const ordinal = (task: { ordinal: number; noteOrdinal: number }) =>
     taskScope === 'note' ? task.noteOrdinal : task.ordinal;
   if (entry.kind === 'task') {
     if (ordinal(entry) <= limit && entry.hasContent) {
       const n = ordinal(entry);
       const emphasize = n !== 1 || highlightFirstTask;
-      const last = n === limit && dimLast;
+      const last = n === limit && fadeLastTask;
       if (emphasize || last) classes.push('task-marker-highlight');
       if (emphasize) classes.push('task-num-' + String(n));
       // Both selector generations are supported, including last=first with first highlight off.
@@ -103,7 +102,7 @@ function classFor(entry: Entry, settings: TaskDisplaySettings): string {
   } else if (entry.kind === 'list') {
     if (entry.ancestor?.completedChain) classes.push('completed-task-child-list');
     if (entry.ancestor && ordinal(entry.ancestor) > limit && enableTaskFade) classes.push('task-marker-fade-child');
-    for (let parent = dimLast ? entry.ancestor : null; parent; parent = parent.parent) {
+    for (let parent = fadeLastTask ? entry.ancestor : null; parent; parent = parent.parent) {
       if (ordinal(parent) === limit && parent.hasContent) {
         classes.push('task-num-last-child', 'task-num-last-fade-child');
         break;

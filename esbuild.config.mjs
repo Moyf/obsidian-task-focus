@@ -44,7 +44,8 @@ if you want to view the source, please visit the github repository of this plugi
 */
 `;
 
-const prod = (process.argv[2] === "production");
+const local = process.argv[2] === "local";
+const prod = local || process.argv[2] === "production";
 
 const context = await esbuild.context({
 	banner: {
@@ -78,7 +79,7 @@ const context = await esbuild.context({
 
 if (prod) {
 	await context.rebuild();
-	await copyToDist();
+	if (!local) await copyToDist();
 	process.exit(0);
 } else {
 	await context.watch();

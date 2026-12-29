@@ -46,10 +46,32 @@ task-focus-limit: 5
   and may contain letters, digits, spaces, hyphens, underscores or periods,
   starting with a letter, digit or underscore. Property lookup uses the
   exact saved name; the previous key is ignored after renaming it.
-- The fade toggle remains global. Overrides affect visual styling only, not
-  note content; settings never write or migrate YAML properties.
+- The global fade toggle can be overridden by a reveal-all note property (see below).
+  Overrides affect visual styling only, not note content; settings never write or migrate YAML properties.
 - Properties are read from the editor's own note via Obsidian's metadata
   cache. Changes apply after Obsidian refreshes that cache.
+
+### Compatibility with older Task Decorator settings
+
+Existing task counts, fade preference, first-task highlight and last-task fade switches,
+and reveal-all property names and values are retained. New installations default to
+first-task highlighting and last-task fading when task fading is active. The old
+highlight-first and fade-last commands are available alongside their settings.
+Unrecognized saved settings are preserved across changes as well.
+
+A note containing `reveal_tasks: true` shows all tasks without fading them. For
+compatibility with older builds, an explicit `reveal_tasks` checkbox (true or false)
+takes precedence over the configurable reveal-all property. Otherwise, configure
+**Reveal all property name** and **Reveal all property value** and select **Apply**.
+A checkbox uses its checked state, while text, numbers and list items match the
+configured value as text. Missing or nonmatching values leave the global fade setting
+in effect. Scope and limit overrides remain independent, and first-task highlighting
+and completed-parent styling are not disabled by revealing all tasks.
+
+Both generations of the last-task fading CSS class are supported when fading is active.
+No YAML migration is necessary; note metadata is read independently in each editor.
+Unsaved property edits take effect when Obsidian refreshes the file metadata cache;
+the plugin does not synchronously scan editor text or override cached metadata.
 
 ## Privacy and compatibility
 

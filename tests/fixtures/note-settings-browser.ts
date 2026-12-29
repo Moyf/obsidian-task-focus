@@ -58,11 +58,11 @@ TaskMarkerIndex.prototype.refresh = function(...args: Parameters<typeof refresh>
   return count;
 };
 
-function make(info: {file: any}) {
+function make(info: {file: any}, doc = original) {
   const root = document.createElement('div');
   root.style.height = '210px';
   document.body.append(root);
-  let state = EditorState.create({doc: original, extensions: [
+  let state = EditorState.create({doc, extensions: [
     fixture, ...(fileField ? [fileField.init(() => info as never)] : []), plugin,
     EditorView.updateListener.of(u => {builds++; if (u.docChanged) changes++;}),
   ]});
@@ -116,6 +116,30 @@ async function run() {
   views.forEach(v => v.dispatch({})); await sleep();
   check(row(av,5,'task-num-1') && row(av,6,'task-num-2'), 'custom keys ignore original defaults');
   check(row(bv,6,'task-num-2'), 'new keys absent in B fallback');
+  // Old reveal-all property is independent of scope/limit and local to each pane.
+  settingsRef.current = {...settingsRef.current, metadataProperty:'review tags', metadataValue:'yes'};
+  cache.set(a, {'my scope':'note','my limit':2, 'review tags':['no','yes']});
+  cache.set(b, {'my scope':'heading','my limit':1, 'review tags':false});
+  const revealScan = scanned;
+  views.forEach(v => v.dispatch({})); await sleep();
+  check(!row(av,5,'task-marker-fade') && !row(cv,5,'task-marker-fade') && row(bv,3,'task-marker-fade'), 'custom reveal list isolated');
+  check(row(av,3,'task-num-2') && !row(av,3,'task-num-last-fade'), 'reveal disables last fade, not ordinal emphasis');
+  cache.set(a, {'my scope':'note','my limit':2, 'reveal_tasks':false, 'review tags':true});
+  metadataCache.emit('changed',a); await sleep();
+  check(row(av,5,'task-marker-fade') && row(cv,5,'task-marker-fade'), 'explicit false checkbox takes priority over custom true');
+  cache.set(a, {'my scope':'note','my limit':2, 'reveal_tasks':true, 'review tags':false});
+  metadataCache.emit('changed',a); await sleep();
+  check(!row(av,5,'task-marker-fade') && !row(cv,5,'task-marker-fade') && row(bv,3,'task-marker-fade'), 'explicit true checkbox takes priority');
+  cache.set(a, {'my scope':'note','my limit':2, 'review tags':{label:'yes'}});
+  metadataCache.emit('changed',a); await sleep();
+  check(row(av,5,'task-marker-fade'), 'nonprimitive values fail closed');
+  settingsRef.current = {...settingsRef.current, highlightFirstTask:false, fadeLastTask:true};
+  views.forEach(v => v.dispatch({})); await sleep();
+  check(!row(av,2,'task-num-1') && row(av,3,'task-num-last-fade') && !row(bv,2,'task-num-1') && row(bv,2,'task-num-last-fade'), 'legacy visual switches and limit=1 aliases');
+  check(scanned === revealScan, 'legacy reveal and visual changes reuse the indexed prefix');
+  settingsRef.current = {...DEFAULT_SETTINGS, scopeProperty:'my scope', limitProperty:'my limit'};
+  cache.set(a, {'my scope':'heading','my limit':2}); cache.delete(b);
+  views.forEach(v => v.dispatch({})); await sleep();
   // Reuse a view's mutable file info, without replacing its document/state.
   ib.file = a;
   workspace.emit('file-open',a); await sleep();
@@ -132,6 +156,20 @@ async function run() {
   metadataCache.emit('changed',a); await sleep();
   check(row(cv,5,'task-num-1'), 'rename uses actual file');
   check(changes === 0 && views.every(v => v.state.doc.toString() === original), 'no document transaction');
+  // Unsaved editor text cannot leak between notes; use public metadata cache as the single authority.
+  // Deliberately stale synthetic metadata retains the last known decision until its event arrives.
+  const d = {path:'d.md'};
+  const text = '---\nreveal_tasks: false\n---\n# Tasks\n- [ ] first\n- [ ] second';
+  cache.set(d, {'my limit':1, reveal_tasks:false});
+  const dv = make({file:d}, text); await sleep();
+  check(row(dv,6,'task-marker-fade'), 'initial cache false');
+  const beforeEdit = changes;
+  const from = text.indexOf('false');
+  dv.dispatch({changes:{from,to:from+5,insert:'true'}}); await sleep();
+  check(row(dv,6,'task-marker-fade'), 'stale cache remains authoritative until refreshed');
+  cache.set(d, {'my limit':1, reveal_tasks:true}); metadataCache.emit('changed',d); await sleep();
+  check(!row(dv,6,'task-marker-fade') && changes === beforeEdit + 1, 'cache update applies without extra document writes');
+  check(dv.state.doc.toString()===text.replace('false','true'), 'user edit remains intact');
   views.forEach(v => v.destroy());
   check(metadataCache.size === 0 && workspace.size === 0 && vault.size === 0, 'unsubscribe every event');
   const before = builds;

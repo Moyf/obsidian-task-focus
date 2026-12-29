@@ -1,14 +1,21 @@
 export type TaskScope = 'heading' | 'note';
 
+type MetadataValue = string | number | boolean;
+
 export interface DecoratorPluginSettings {
 	displayTaskNumber: number;
 	enableTaskFade: boolean;
 	taskScope: TaskScope;
 	scopeProperty: string;
 	limitProperty: string;
+	highlightFirstTask: boolean;
+	fadeLastTask: boolean;
+	metadataProperty: string;
+	metadataValue: MetadataValue;
 }
 
-export type TaskDisplaySettings = Pick<DecoratorPluginSettings, 'displayTaskNumber' | 'enableTaskFade' | 'taskScope'>;
+export type TaskDisplaySettings = Pick<DecoratorPluginSettings,
+	'displayTaskNumber' | 'enableTaskFade' | 'taskScope' | 'highlightFirstTask' | 'fadeLastTask'>;
 
 export const DEFAULT_SETTINGS: DecoratorPluginSettings = {
 	displayTaskNumber: 3,
@@ -16,6 +23,10 @@ export const DEFAULT_SETTINGS: DecoratorPluginSettings = {
 	taskScope: 'heading',
 	scopeProperty: 'task-focus-scope',
 	limitProperty: 'task-focus-limit',
+	highlightFirstTask: true,
+	fadeLastTask: true,
+	metadataProperty: 'reveal_tasks',
+	metadataValue: true,
 };
 
 /** A task count must be an exact, positive safe integer, not a parsed prefix. */
@@ -46,9 +57,20 @@ export function parsePropertyNames(scope: string, limit: string): PropertyNames 
 	return { scopeProperty, limitProperty };
 }
 
+function isMetadataValue(value: unknown): value is MetadataValue {
+	return typeof value === 'string' || typeof value === 'boolean'
+		|| (typeof value === 'number' && Number.isFinite(value));
+}
+
+/** Read saved JSON without letting unknown fields enter the runtime settings. */
+export function savedSettingsRecord(value: unknown): Record<string, unknown> {
+	return value !== null && typeof value === 'object' && !Array.isArray(value)
+		? { ...value as Record<string, unknown> } : {};
+}
+
 /** Old or malformed saved preferences must not disable the task counter accidentally. */
 export function normalizeSettings(value: unknown): DecoratorPluginSettings {
-	const stored = value && typeof value === 'object' ? value as Partial<DecoratorPluginSettings> : {};
+	const stored = savedSettingsRecord(value);
 	const properties = parsePropertyNames(
 		typeof stored.scopeProperty === 'string' ? stored.scopeProperty : '',
 		typeof stored.limitProperty === 'string' ? stored.limitProperty : '',
@@ -59,16 +81,38 @@ export function normalizeSettings(value: unknown): DecoratorPluginSettings {
 			? stored.enableTaskFade : DEFAULT_SETTINGS.enableTaskFade,
 		taskScope: isTaskScope(stored.taskScope) ? stored.taskScope : DEFAULT_SETTINGS.taskScope,
 		...properties,
+		highlightFirstTask: typeof stored.highlightFirstTask === 'boolean'
+			? stored.highlightFirstTask : DEFAULT_SETTINGS.highlightFirstTask,
+		fadeLastTask: typeof stored.fadeLastTask === 'boolean'
+			? stored.fadeLastTask : DEFAULT_SETTINGS.fadeLastTask,
+		metadataProperty: typeof stored.metadataProperty === 'string' && stored.metadataProperty.trim()
+			? stored.metadataProperty : DEFAULT_SETTINGS.metadataProperty,
+		metadataValue: isMetadataValue(stored.metadataValue) ? stored.metadataValue : DEFAULT_SETTINGS.metadataValue,
 	};
 }
 
 export function sameSettings(a: DecoratorPluginSettings, b: DecoratorPluginSettings): boolean {
-	return a.displayTaskNumber === b.displayTaskNumber && a.enableTaskFade === b.enableTaskFade
-		&& a.taskScope === b.taskScope && a.scopeProperty === b.scopeProperty && a.limitProperty === b.limitProperty;
+	return sameDisplaySettings(a, b)
+		&& a.scopeProperty === b.scopeProperty && a.limitProperty === b.limitProperty
+		&& a.metadataProperty === b.metadataProperty && a.metadataValue === b.metadataValue;
 }
 
 export function sameDisplaySettings(a: TaskDisplaySettings, b: TaskDisplaySettings): boolean {
-	return a.displayTaskNumber === b.displayTaskNumber && a.enableTaskFade === b.enableTaskFade && a.taskScope === b.taskScope;
+	return a.displayTaskNumber === b.displayTaskNumber && a.enableTaskFade === b.enableTaskFade
+		&& a.taskScope === b.taskScope && a.highlightFirstTask === b.highlightFirstTask
+		&& a.fadeLastTask === b.fadeLastTask;
+}
+
+/** Older builds treated an explicit reveal_tasks boolean as the highest-priority override.
+ * A configurable checkbox ignores metadataValue; text/number and list matches compare primitive values.
+ */
+function revealsTasks(global: DecoratorPluginSettings, own: (key: string) => unknown): boolean {
+	const legacy = own('reveal_tasks');
+	if (typeof legacy === 'boolean') return legacy;
+	const value = own(global.metadataProperty);
+	if (typeof value === 'boolean') return value;
+	const matches = (item: unknown): boolean => isMetadataValue(item) && String(item) === String(global.metadataValue);
+	return Array.isArray(value) ? value.some(matches) : matches(value);
 }
 
 /** Apply each valid property independently. Only own exact keys are read. */
@@ -80,6 +124,8 @@ export function effectiveTaskSettings(global: DecoratorPluginSettings, frontmatt
 	return {
 		taskScope: isTaskScope(scope) ? scope : global.taskScope,
 		displayTaskNumber: isTaskLimit(limit) ? limit : global.displayTaskNumber,
-		enableTaskFade: global.enableTaskFade,
+		enableTaskFade: global.enableTaskFade && !revealsTasks(global, own),
+		highlightFirstTask: global.highlightFirstTask,
+		fadeLastTask: global.fadeLastTask,
 	};
 }

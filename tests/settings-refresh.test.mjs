@@ -16,7 +16,8 @@ const result = await build({
     },
   }],
 });
-const defaults = { taskScope: 'heading', scopeProperty: 'task-focus-scope', limitProperty: 'task-focus-limit' };
+const defaults = { taskScope: 'heading', scopeProperty: 'task-focus-scope', limitProperty: 'task-focus-limit',
+  highlightFirstTask: true, fadeLastTask: true, metadataProperty: 'reveal_tasks', metadataValue: true };
 const { default: DecoratorPlugin } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
 
 test('refresh uses a single registered extension array and coalesces updates without changing note content', () => {
@@ -173,10 +174,88 @@ test('mobile initialization skips unsupported status bar but retains editor exte
     await plugin.onload();
     assert.equal(extensions, 1);
     assert.equal(settingsTabs, 1);
-    assert.equal(commands, 1);
+    assert.equal(commands, 3);
     plugin.onunload();
   } finally {
     if (previous === undefined) delete globalThis.__taskFocusTestMobile;
     else globalThis.__taskFocusTestMobile = previous;
   }
+});
+
+
+test('first changed write and restart preserve legacy switches, property values and unknown nested JSON', async () => {
+  const plugin = new DecoratorPlugin();
+  const legacy = {
+    displayTaskNumber: 3, enableTaskFade: true, highlightFirstTask: false, fadeLastTask: true,
+    metadataProperty: 'custom reveal', metadataValue: 'yes',
+    futureOption: { list: [true, null, { label: 'opaque' }], version: 7 },
+    futureFlag: false, futureText: '',
+  };
+  let disk = structuredClone(legacy);
+  const writes = [];
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  plugin.loadData = async () => structuredClone(disk);
+  plugin.saveData = payload => new Promise((resolve, reject) => {
+    writes.push({ payload: structuredClone(payload), success() {disk = structuredClone(payload); resolve();},
+      failure() {reject(new Error('disk unavailable'));} });
+  });
+  plugin.reloadTaskMarkerExtension = () => {};
+  await plugin.loadSettings();
+  assert.equal(writes.length, 0);
+  assert.equal(plugin.settings.highlightFirstTask, false);
+  assert.equal(plugin.settings.fadeLastTask, true);
+  assert.equal(plugin.settings.metadataProperty, 'custom reveal');
+  assert.equal(plugin.settings.metadataValue, 'yes');
+  assert.equal(Object.hasOwn(plugin.settings, 'futureOption'), false, 'opaque fields must stay out of runtime settings');
+  await plugin.saveSettings({ displayTaskNumber: 3 });
+  assert.equal(writes.length, 0, 'no-op does not migrate settings');
+  const failed = plugin.saveSettings({ highlightFirstTask: true, metadataProperty: 'failed change' });
+  const rejection = assert.rejects(failed, /disk unavailable/);
+  const count = plugin.saveSettings({ displayTaskNumber: 4 });
+  const next = plugin.saveSettings({ taskScope: 'note' });
+  await settle();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].payload.futureOption, legacy.futureOption);
+  writes[0].failure();
+  await rejection;
+  await settle();
+  assert.equal(writes.length, 2);
+  assert.deepEqual(disk, legacy, 'failed write has no persisted changes');
+  assert.equal(writes[1].payload.highlightFirstTask, false, 'unrelated write does not leak failed draft');
+  assert.equal(writes[1].payload.metadataProperty, 'custom reveal');
+  writes[1].success();
+  await count;
+  await settle();
+  assert.equal(writes.length, 3);
+  writes[2].success();
+  await next;
+  assert.deepEqual(disk, { ...defaults, ...legacy, displayTaskNumber: 4, taskScope: 'note' });
+  assert.deepEqual(plugin.settings, { ...defaults, displayTaskNumber: 4, enableTaskFade: true,
+    highlightFirstTask: false, fadeLastTask: true, taskScope: 'note', metadataProperty: 'custom reveal', metadataValue: 'yes' });
+  const reopened = new DecoratorPlugin();
+  reopened.loadData = async () => structuredClone(disk);
+  reopened.saveData = async payload => { disk = structuredClone(payload); };
+  reopened.reloadTaskMarkerExtension = () => {};
+  await reopened.loadSettings();
+  await reopened.saveSettings({ metadataValue: false, fadeLastTask: false });
+  assert.deepEqual(disk, { ...defaults, ...legacy, displayTaskNumber: 4, taskScope: 'note',
+    metadataValue: false, fadeLastTask: false });
+  assert.deepEqual(disk.futureOption, legacy.futureOption);
+});
+
+test('legacy appearance commands use the serialized settings path and preserve other fields', async () => {
+  const plugin = new DecoratorPlugin();
+  const original = { ...defaults, displayTaskNumber: 3, enableTaskFade: true,
+    highlightFirstTask: false, fadeLastTask: false, unknown: ['retain'] };
+  let disk = structuredClone(original);
+  plugin.loadData = async () => structuredClone(disk);
+  plugin.saveData = async payload => { disk = structuredClone(payload); };
+  plugin.reloadTaskMarkerExtension = () => {};
+  await plugin.loadSettings();
+  await Promise.all([
+    plugin.toggleVisualSwitch('highlightFirstTask'),
+    plugin.toggleVisualSwitch('fadeLastTask'),
+    plugin.toggleVisualSwitch('highlightFirstTask'),
+  ]);
+  assert.deepEqual(disk, { ...original, fadeLastTask: true });
 });

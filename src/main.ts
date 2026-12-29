@@ -2,7 +2,7 @@ import { Notice, Platform, Plugin, setIcon } from 'obsidian';
 import { normalizeSettings, DecoratorPluginSettings, DecorationSettingTab } from './settings';
 import { createTaskMarkerPlugin } from './plugins/taskMarkerPlugin';
 import { createNoteSettingsSource } from './plugins/noteSettingsSource';
-import { parsePropertyNames, sameSettings } from './settings-values';
+import { parsePropertyNames, sameSettings, savedSettingsRecord } from './settings-values';
 
 export default class DecoratorPlugin extends Plugin {
 	settings: DecoratorPluginSettings;
@@ -11,6 +11,8 @@ export default class DecoratorPlugin extends Plugin {
 	private disposed = false;
 	private settingsTab: DecorationSettingTab | null = null;
 	private saveQueue: Promise<void> = Promise.resolve();
+	// Preserve opaque saved fields from other builds without treating them as runtime settings.
+	private storedData: Record<string, unknown> = {};
 	// 创建一个共享的设置对象，用于在扩展中引用
 	public sharedSettings: { current: DecoratorPluginSettings } = { current: {} as DecoratorPluginSettings };
 	// 状态栏项
@@ -43,6 +45,16 @@ export default class DecoratorPlugin extends Plugin {
 			name: 'Toggle task fade effect',
 			callback: () => this.toggleTaskFade(),
 		});
+		this.addCommand({
+			id: 'toggle-highlight-first',
+			name: 'Toggle highlight first task',
+			callback: () => this.toggleVisualSwitch('highlightFirstTask'),
+		});
+		this.addCommand({
+			id: 'toggle-fade-last',
+			name: 'Toggle fade last emphasized task',
+			callback: () => this.toggleVisualSwitch('fadeLastTask'),
+		});
 
 	}
 
@@ -56,7 +68,8 @@ export default class DecoratorPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		this.settings = normalizeSettings(await this.loadData());
+		this.storedData = savedSettingsRecord(await this.loadData());
+		this.settings = normalizeSettings(this.storedData);
 	}
 
 	/** Merge one explicit update against the last successful save, in invocation order. */
@@ -67,7 +80,9 @@ export default class DecoratorPlugin extends Plugin {
 			if (!parsePropertyNames(candidate.scopeProperty, candidate.limitProperty)) throw new Error('Invalid or duplicate property names.');
 			const next = normalizeSettings(candidate);
 			if (sameSettings(next, this.settings)) return;
-			await this.saveData(next);
+			const payload = { ...this.storedData, ...next };
+			await this.saveData(payload);
+			this.storedData = payload;
 			this.settings = next;
 			if (this.disposed) return;
 			// Refresh errors are not disk-write failures: the settings are already saved.
@@ -89,6 +104,14 @@ export default class DecoratorPlugin extends Plugin {
 			await this.saveSettings(previous => ({ enableTaskFade: !previous.enableTaskFade }));
 		} catch {
 			new Notice('Could not save the task fade setting.');
+		}
+	}
+
+	private async toggleVisualSwitch(key: 'highlightFirstTask' | 'fadeLastTask') {
+		try {
+			await this.saveSettings(previous => ({ [key]: !previous[key] }));
+		} catch {
+			new Notice('Could not save the task appearance setting.');
 		}
 	}
 

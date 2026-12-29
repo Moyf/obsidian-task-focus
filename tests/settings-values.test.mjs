@@ -76,3 +76,24 @@ test('only the configured key names affect each scope/limit; no implicit preview
   assert.equal(effectiveTaskSettings(renamed, {...old,...modern}).taskScope, 'heading');
   assert.equal(effectiveTaskSettings(renamed, {...old,...modern}).displayTaskNumber, 1);
 });
+
+test('partial old settings preserve explicit key when the new missing-side default collides', () => {
+  for (const [stored, scopeProperty, limitProperty] of [
+    [{scopeProperty:'task_limit'},'task_limit','task-focus-limit'],
+    [{scopeProperty:'TASK_LIMIT',limitProperty:' '},'TASK_LIMIT','task-focus-limit'],
+    [{limitProperty:'task_scope'},'task-focus-scope','task_scope'],
+    [{scopeProperty:' ',limitProperty:'TASK_SCOPE'},'task-focus-scope','TASK_SCOPE'],
+    [{scopeProperty:'custom_scope'},'custom_scope','task_limit'],
+    [{limitProperty:'custom_limit'},'task_scope','custom_limit'],
+  ]) {
+    const normalized = normalizeSettings(stored);
+    assert.deepEqual(normalized, {...DEFAULT_SETTINGS,scopeProperty,limitProperty});
+    assert.deepEqual(normalizeSettings(normalized), normalized, 'later loads preserve the valid pair');
+    assert.equal(effectiveTaskSettings(normalized,{[scopeProperty]:'note',[limitProperty]:9}).taskScope,'note');
+    assert.equal(effectiveTaskSettings(normalized,{[scopeProperty]:'note',[limitProperty]:9}).displayTaskNumber,9);
+  }
+  assert.deepEqual(normalizeSettings({scopeProperty:'task_limit',limitProperty:'TASK_LIMIT'}), DEFAULT_SETTINGS,
+    'two explicit duplicate fields are still invalid');
+  assert.deepEqual(normalizeSettings({scopeProperty:'TASK_SCOPE',limitProperty:'task_scope'}), DEFAULT_SETTINGS,
+    'two explicit duplicate fields are not confused with missing-side fallback');
+});

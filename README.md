@@ -53,7 +53,11 @@ task_limit: 5
   exact saved name; the previous key is ignored after renaming it. Existing explicitly
   saved property names, including names used by preview versions, remain valid
   and are not automatically changed. Blank resets to the new defaults
-  `task_scope` and `task_limit`.
+  `task_scope` and `task_limit`. If a previously valid partial preference already
+  uses one of those defaults as its explicit key for the other field, the
+  missing counterpart keeps its former preview default (`task-focus-scope` or
+  `task-focus-limit`) to avoid a collision. Explicit duplicate names are still
+  rejected when applying settings.
 - The global blur toggle can be overridden by a reveal-all note property (see below).
   Overrides affect visual styling only, not note content; settings never write or migrate YAML properties.
 - Properties are read from the editor's own note via Obsidian's metadata

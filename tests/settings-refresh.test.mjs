@@ -339,3 +339,41 @@ test('loading old explicit property names does not auto-save, and later writes p
   assert.equal(disk.limitProperty, 'task_limit');
   assert.deepEqual(disk.unknown, original.unknown);
 });
+
+test('partial historical default collisions neither auto-save nor lose the custom key on unrelated save or restart', async () => {
+  for (const [original, scopeProperty, limitProperty] of [
+    [{scopeProperty:'task_limit'},'task_limit','task-focus-limit'],
+    [{scopeProperty:'TASK_LIMIT',limitProperty:' '},'TASK_LIMIT','task-focus-limit'],
+    [{limitProperty:'task_scope'},'task-focus-scope','task_scope'],
+    [{scopeProperty:' ',limitProperty:'TASK_SCOPE'},'task-focus-scope','TASK_SCOPE'],
+  ]) {
+    let disk = {...original, unknown: {keep: true}};
+    const writes = [];
+    const makePlugin = () => {
+      const plugin = new DecoratorPlugin();
+      plugin.loadData = async () => structuredClone(disk);
+      plugin.saveData = async payload => {writes.push(payload); disk = structuredClone(payload);};
+      plugin.reloadTaskMarkerExtension = () => {};
+      return plugin;
+    };
+    const plugin = makePlugin();
+    await plugin.loadSettings();
+    assert.equal(writes.length,0);
+    assert.deepEqual(disk,{...original,unknown:{keep:true}});
+    assert.equal(plugin.settings.scopeProperty,scopeProperty);
+    assert.equal(plugin.settings.limitProperty,limitProperty);
+    await plugin.saveSettings({displayTaskNumber:7});
+    assert.equal(writes.length,1);
+    assert.equal(disk.scopeProperty,scopeProperty);
+    assert.equal(disk.limitProperty,limitProperty);
+    assert.deepEqual(disk.unknown,{keep:true});
+    const reopened = makePlugin();
+    await reopened.loadSettings();
+    assert.equal(writes.length,1);
+    assert.equal(reopened.settings.scopeProperty,scopeProperty);
+    assert.equal(reopened.settings.limitProperty,limitProperty);
+    assert.equal(reopened.settings.displayTaskNumber,7);
+    await assert.rejects(reopened.saveSettings({scopeProperty:limitProperty.toUpperCase()}),/duplicate/);
+    assert.equal(writes.length,1,'explicit duplicate Apply remains rejected');
+  }
+});

@@ -35,6 +35,22 @@ const { outputFiles } = await build({
 							};
 							callback(this.toggle); return this;
 						}
+						addDropdown(callback) {
+							this.dropdown = {
+								addOption() { return this; },
+								setValue(value) { this.value = value; return this; },
+								onChange(callback) { this.change = callback; return this; },
+							};
+							callback(this.dropdown); return this;
+						}
+						addButton(callback) {
+							this.button = {
+								setButtonText() { return this; },
+								setDisabled(value) { this.disabled = value; return this; },
+								onClick(callback) { this.click = callback; return this; },
+							};
+							callback(this.button); return this;
+						}
 						addText(callback) {
 							this.input = new Element();
 							const text = {
@@ -50,18 +66,18 @@ const { outputFiles } = await build({
 		},
 	}],
 });
-const { DecorationSettingTab, normalizeSettings } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+const { DecorationSettingTab, normalizeSettings, DEFAULT_SETTINGS } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 function fixture() {
 	globalThis.testNotices = [];
 	const containerEl = { children: [], empty() { this.children = []; } };
 	const plugin = {
-		settings: { displayTaskNumber: 3, enableTaskFade: true },
+		settings: {...DEFAULT_SETTINGS},
 		saves: [],
 		reloads: 0,
 		async saveSettings(patch) {
 			const next = { ...this.settings, ...patch };
-			if (next.displayTaskNumber === this.settings.displayTaskNumber && next.enableTaskFade === this.settings.enableTaskFade) return;
+			if (JSON.stringify(next) === JSON.stringify(this.settings)) return;
 			this.settings = next; this.saves.push({ ...this.settings }); this.reloads++;
 			this.tab.refreshCommittedSettings();
 		},
@@ -87,7 +103,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('count draft stays unapplied while typing, Enter/blur commits once', async () => {
 	const { plugin, input, feedback, count } = fixture();
-	assert.equal(count.name, 'Tasks to emphasize per heading');
+	assert.equal(count.name, 'Tasks to emphasize');
 	assert.equal(input.inputMode, 'numeric');
 	type(input, '1');
 	type(input, '12');
@@ -142,18 +158,18 @@ test('IME Enter does not commit; mobile-friendly blur commits without keyboard',
 test('toggle retains task count and triggers save/refresh', async () => {
 	const { plugin, fade } = fixture();
 	await fade.toggle.change(false);
-	assert.deepEqual(plugin.settings, { displayTaskNumber: 3, enableTaskFade: false });
+	assert.deepEqual(plugin.settings, { ...DEFAULT_SETTINGS, enableTaskFade: false });
 	assert.equal(plugin.saves.length, 1);
 	assert.equal(plugin.reloads, 1);
 });
 
 test('safe persisted settings preserve legitimate values and repair malformed ones', () => {
-	assert.deepEqual(normalizeSettings(null), { displayTaskNumber: 3, enableTaskFade: true });
+	assert.deepEqual(normalizeSettings(null), { ...DEFAULT_SETTINGS });
 	assert.deepEqual(normalizeSettings({ displayTaskNumber: Number.MAX_SAFE_INTEGER, enableTaskFade: false }),
-		{ displayTaskNumber: Number.MAX_SAFE_INTEGER, enableTaskFade: false });
+		{ ...DEFAULT_SETTINGS, displayTaskNumber: Number.MAX_SAFE_INTEGER, enableTaskFade: false });
 	for (const invalid of [undefined, null, '4', 0, -1, 0.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1]) {
 		assert.deepEqual(normalizeSettings({ displayTaskNumber: invalid, enableTaskFade: 'false' }),
-			{ displayTaskNumber: 3, enableTaskFade: true });
+			{ ...DEFAULT_SETTINGS });
 	}
 });
 
@@ -206,4 +222,52 @@ test('reopened controls reflect late committed values but do not overwrite a new
 	tab.refreshCommittedSettings();
 	assert.equal(reopened.value, '12');
 	assert.equal(containerEl.children[0].toggle.value, false);
+});
+
+test('scope control and custom property pair validate without committing invalid drafts', async () => {
+  const { plugin, containerEl } = fixture();
+  const [, , scope, scopeKey, limitKey, apply] = containerEl.children;
+  await scope.dropdown.change('note');
+  assert.equal(plugin.settings.taskScope, 'note');
+  type(scopeKey.input, 'my-scope');
+  type(limitKey.input, 'MY-SCOPE');
+  assert.equal(scopeKey.input.attributes.get('aria-invalid'), 'true');
+  assert.match(apply.descEl.children[0].textContent, /Previous names/);
+  await apply.button.click();
+  assert.equal(plugin.saves.length, 1);
+  type(limitKey.input, '任务数');
+  await apply.button.click();
+  assert.equal(plugin.settings.scopeProperty, 'my-scope');
+  assert.equal(plugin.settings.limitProperty, '任务数');
+  assert.equal(plugin.saves.length, 2);
+  type(scopeKey.input, '');
+  type(limitKey.input, '');
+  await apply.button.click();
+  assert.equal(plugin.settings.scopeProperty, DEFAULT_SETTINGS.scopeProperty);
+  assert.equal(plugin.settings.limitProperty, DEFAULT_SETTINGS.limitProperty);
+  assert.equal(plugin.saves.length, 3);
+});
+
+test('invalid stored property names repair only property pair, and a failed draft remains unapplied', async () => {
+  assert.deepEqual(normalizeSettings({
+    taskScope:'note', displayTaskNumber:7, enableTaskFade:false,
+    scopeProperty:' same ', limitProperty:'SAME',
+  }), {...DEFAULT_SETTINGS, taskScope:'note', displayTaskNumber:7, enableTaskFade:false});
+  assert.deepEqual(normalizeSettings({
+    scopeProperty:' focus mode ', limitProperty:'任务数',
+  }), {...DEFAULT_SETTINGS, scopeProperty:'focus mode', limitProperty:'任务数'});
+  const { plugin, containerEl } = fixture();
+  const [, , scope, scopeKey, limitKey, apply] = containerEl.children;
+  plugin.saveSettings = async () => {throw new Error('disk unavailable');};
+  type(scopeKey.input,'name: invalid');
+  assert.equal(scopeKey.input.attributes.get('aria-invalid'),'true');
+  type(scopeKey.input,'my-scope');
+  type(limitKey.input,'my-limit');
+  await apply.button.click();
+  assert.equal(plugin.settings.scopeProperty, DEFAULT_SETTINGS.scopeProperty);
+  assert.equal(scopeKey.input.value, 'my-scope');
+  assert.match(apply.descEl.children[0].textContent,/retry/);
+  await scope.dropdown.change('note');
+  assert.equal(scope.dropdown.value, 'heading');
+  assert.deepEqual(globalThis.testNotices,['Could not save property names.','Could not save the task scope.']);
 });

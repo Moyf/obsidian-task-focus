@@ -11,11 +11,12 @@ const result = await build({
     setup(builder) {
       builder.onResolve({ filter: /^obsidian$/ }, () => ({ path: 'host', namespace: 'mock' }));
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
-        contents: 'export class Plugin {} export class PluginSettingTab {} export class Setting {} export class MarkdownView {} export class Notice {} export function setIcon() {}',
+        contents: 'export const Platform = { get isMobile() { return globalThis.__taskFocusTestMobile === true; } }; export class Plugin {} export class PluginSettingTab {} export class Setting {} export class MarkdownView {} export const editorInfoField=undefined, editorViewField=undefined; export class Notice {} export function setIcon() {}',
       }));
     },
   }],
 });
+const defaults = { taskScope: 'heading', scopeProperty: 'task-focus-scope', limitProperty: 'task-focus-limit' };
 const { default: DecoratorPlugin } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
 
 test('refresh uses a single registered extension array and coalesces updates without changing note content', () => {
@@ -30,7 +31,7 @@ test('refresh uses a single registered extension array and coalesces updates wit
   const registrations = [];
   let reconfigures = 0;
   try {
-    plugin.settings = { displayTaskNumber: 3, enableTaskFade: true };
+    plugin.settings = { ...defaults, displayTaskNumber: 3, enableTaskFade: true };
     plugin.registerEditorExtension = extension => registrations.push(extension);
     plugin.app = { workspace: {
       updateOptions() { reconfigures++; },
@@ -40,7 +41,7 @@ test('refresh uses a single registered extension array and coalesces updates wit
     const array = registrations[0];
     const original = array[0];
     for (const displayTaskNumber of [4, 5, 6]) {
-      plugin.settings = { displayTaskNumber, enableTaskFade: false };
+      plugin.settings = { ...defaults, displayTaskNumber, enableTaskFade: false };
       plugin.reloadTaskMarkerExtension();
     }
     assert.equal(timers.size, 1);
@@ -53,7 +54,7 @@ test('refresh uses a single registered extension array and coalesces updates wit
     assert.equal(array.length, 1);
     assert.notEqual(array[0], original);
     assert.equal(reconfigures, 1);
-    assert.deepEqual(plugin.sharedSettings.current, { displayTaskNumber: 6, enableTaskFade: false });
+    assert.deepEqual(plugin.sharedSettings.current, { ...defaults, displayTaskNumber: 6, enableTaskFade: false });
 
     plugin.reloadTaskMarkerExtension();
     assert.equal(timers.size, 1);
@@ -79,7 +80,7 @@ test('serialized field saves commit only successful snapshots and never persist 
     clearTimeout(id) { timers.delete(id); },
   };
   const plugin = new DecoratorPlugin();
-  let disk = { displayTaskNumber: 3, enableTaskFade: true };
+  let disk = { ...defaults, displayTaskNumber: 3, enableTaskFade: true };
   const writes = [];
   const settle = () => new Promise(resolve => setImmediate(resolve));
   plugin.loadData = async () => ({ ...disk });
@@ -96,33 +97,33 @@ test('serialized field saves commit only successful snapshots and never persist 
     const toggle = plugin.saveSettings({ enableTaskFade: false });
     await settle();
     assert.equal(writes.length, 1);
-    assert.deepEqual(writes[0].snapshot, { displayTaskNumber: 10, enableTaskFade: true });
+    assert.deepEqual(writes[0].snapshot, { ...defaults, displayTaskNumber: 10, enableTaskFade: true });
     assert.deepEqual(plugin.settings, disk);
     assert.deepEqual(plugin.sharedSettings.current, disk);
     writes[0].failure();
     await rejected;
     await settle();
     assert.equal(writes.length, 2);
-    assert.deepEqual(writes[1].snapshot, { displayTaskNumber: 3, enableTaskFade: false });
+    assert.deepEqual(writes[1].snapshot, { ...defaults, displayTaskNumber: 3, enableTaskFade: false });
     assert.equal(timers.size, 0);
     writes[1].success();
     await toggle;
     assert.deepEqual(plugin.sharedSettings.current, disk);
-    assert.deepEqual(plugin.settings, { displayTaskNumber: 3, enableTaskFade: false });
+    assert.deepEqual(plugin.settings, { ...defaults, displayTaskNumber: 3, enableTaskFade: false });
     const retry = plugin.saveSettings({ displayTaskNumber: 10 });
     const firstCommand = plugin.toggleTaskFade();
     const secondCommand = plugin.toggleTaskFade();
     await settle();
     assert.equal(writes.length, 3);
-    assert.deepEqual(writes[2].snapshot, { displayTaskNumber: 10, enableTaskFade: false });
+    assert.deepEqual(writes[2].snapshot, { ...defaults, displayTaskNumber: 10, enableTaskFade: false });
     writes[2].success();
     await retry;
     await settle();
-    assert.deepEqual(writes[3].snapshot, { displayTaskNumber: 10, enableTaskFade: true });
+    assert.deepEqual(writes[3].snapshot, { ...defaults, displayTaskNumber: 10, enableTaskFade: true });
     writes[3].success();
     await firstCommand;
     await settle();
-    assert.deepEqual(writes[4].snapshot, { displayTaskNumber: 10, enableTaskFade: false });
+    assert.deepEqual(writes[4].snapshot, { ...defaults, displayTaskNumber: 10, enableTaskFade: false });
     writes[4].success();
     await secondCommand;
     assert.deepEqual(plugin.settings, disk);
@@ -136,5 +137,46 @@ test('serialized field saves commit only successful snapshots and never persist 
     plugin.onunload();
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
+  }
+});
+
+test('scope and property names save atomically through the existing queue and reject duplicate names', async () => {
+  const plugin = new DecoratorPlugin();
+  plugin.loadData = async () => ({ displayTaskNumber: 3, enableTaskFade: true });
+  const writes = [];
+  plugin.saveData = async next => { writes.push(next); };
+  plugin.reloadTaskMarkerExtension = () => {};
+  await plugin.loadSettings();
+  await plugin.saveSettings({ taskScope: 'note', scopeProperty: 'focus mode', limitProperty: 'focus count' });
+  assert.equal(writes.length, 1);
+  assert.equal(plugin.settings.taskScope, 'note');
+  await assert.rejects(plugin.saveSettings({ scopeProperty: 'focus count' }), /duplicate/);
+  assert.equal(writes.length, 1);
+  assert.equal(plugin.settings.scopeProperty, 'focus mode');
+  await plugin.saveSettings({ scopeProperty: 'focus count', limitProperty: 'focus mode' });
+  assert.equal(writes.length, 2);
+});
+
+test('mobile initialization skips unsupported status bar but retains editor extension and controls', async () => {
+  const previous = globalThis.__taskFocusTestMobile;
+  globalThis.__taskFocusTestMobile = true;
+  try {
+    const plugin = new DecoratorPlugin();
+    plugin.loadData = async () => ({});
+    let extensions = 0;
+    let settingsTabs = 0;
+    let commands = 0;
+    plugin.registerEditorExtension = () => { extensions++; };
+    plugin.addStatusBarItem = () => assert.fail('status bar is unavailable on mobile');
+    plugin.addSettingTab = () => { settingsTabs++; };
+    plugin.addCommand = () => { commands++; };
+    await plugin.onload();
+    assert.equal(extensions, 1);
+    assert.equal(settingsTabs, 1);
+    assert.equal(commands, 1);
+    plugin.onunload();
+  } finally {
+    if (previous === undefined) delete globalThis.__taskFocusTestMobile;
+    else globalThis.__taskFocusTestMobile = previous;
   }
 });

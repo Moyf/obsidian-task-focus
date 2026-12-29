@@ -35,7 +35,7 @@ const fixture = StreamLanguage.define({
   },
 });
 
-const settings = { displayTaskNumber: 3, enableTaskFade: true };
+const settings = { displayTaskNumber: 3, enableTaskFade: true, taskScope: 'heading' as const };
 
 function ready(state: EditorState, upto = state.doc.length): EditorState {
   assert.ok(ensureSyntaxTree(state, upto, 2000));
@@ -183,4 +183,36 @@ void test('tab size and language/options reconfiguration invalidate old ancestor
   state = ready(state.update({ effects: parser.reconfigure(plain) }).state);
   assert.equal(index.refresh(state, 4, undefined, true), 4);
   assert.deepEqual(classes2(), []);
+});
+
+void test('whole-note ordinal spans headings while heading ancestry resets and cached scope switches do no scanning', () => {
+  const state = stateOf(['# A', '- [ ] first', '- [x] second', '  - child', '# B',
+    '  - ordinary unrelated', '- [ ] third', '  - last child', '- [ ] fourth']);
+  const index = new TaskMarkerIndex();
+  assert.equal(index.refresh(state, 9), 9);
+  assert.deepEqual(classes(index, state, 7), ['task-marker-highlight task-num-1']);
+  const whole = {...settings, taskScope: 'note' as const};
+  const notes = (line: number) => index.marks(state, [range(state, line)], whole).map(mark => mark.className);
+  assert.equal(index.refresh(state, 9), 0);
+  assert.deepEqual(notes(6), []);
+  assert.deepEqual(notes(7), ['task-marker-highlight task-num-3 task-num-last']);
+  assert.deepEqual(notes(8), ['task-num-last-child']);
+  assert.deepEqual(notes(9), ['task-marker-fade']);
+  const folded = index.marks(state, [range(state, 2), range(state, 7, 9)], whole);
+  assert.match(folded[1]?.className ?? '', /task-num-3/);
+});
+
+void test('large note maintains note ordinal across chunks and after an edit before the second heading', () => {
+  let state = stateOf(['# A', ...Array.from({length: 1400}, (_, i) => '- [ ] ' + String(i)), '# B', '- [ ] tail']);
+  const index = new TaskMarkerIndex();
+  while (index.throughLine < state.doc.lines) index.refresh(state, state.doc.lines);
+  const whole = {...settings, taskScope: 'note' as const, displayTaskNumber: 1500};
+  assert.deepEqual(index.marks(state, [range(state, state.doc.lines)], whole).map(m => m.className),
+    ['task-marker-highlight task-num-1401']);
+  const from = state.doc.line(2).from;
+  state = ready(state.update({changes: {from, insert: '- [ ] added\n'}}).state);
+  index.refresh(state, state.doc.lines, 1);
+  while (index.throughLine < state.doc.lines) index.refresh(state, state.doc.lines);
+  assert.deepEqual(index.marks(state, [range(state, state.doc.lines)], whole).map(m => m.className),
+    ['task-marker-highlight task-num-1402']);
 });

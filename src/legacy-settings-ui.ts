@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { Notice, type TextComponent } from 'obsidian';
 import type { CreateSetting } from './setting-section';
 import type DecoratorPlugin from './main';
@@ -6,7 +7,7 @@ import { DEFAULT_SETTINGS } from './settings-values';
 type VisualSwitch = 'highlightFirstTask' | 'fadeLastTask';
 
 function addVisualSwitch(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[],
-	key: VisualSwitch, name: string, description: string): void {
+	key: VisualSwitch, name: string, description: string, failure: 'firstSaveFailed' | 'lastSaveFailed'): void {
 	createSetting().setName(name).setDesc(description).addToggle(toggle => {
 		let revision = 0;
 		let pending = false;
@@ -17,7 +18,7 @@ function addVisualSwitch(createSetting: CreateSetting, plugin: DecoratorPlugin, 
 			try {
 				await plugin.saveSettings({ [key]: value });
 			} catch {
-				if (current === revision) new Notice('Could not save ' + name.toLowerCase() + '.');
+				if (current === revision) new Notice(t(failure));
 			} finally {
 				if (current === revision) {
 					pending = false;
@@ -30,32 +31,32 @@ function addVisualSwitch(createSetting: CreateSetting, plugin: DecoratorPlugin, 
 
 /** Retain controls from older Task Decorator builds without a note migration. */
 export function addAppearanceControls(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
-	addVisualSwitch(createSetting, plugin, sync, 'highlightFirstTask', 'Highlight first task',
-		'Give the first counted task additional emphasis.');
-	addVisualSwitch(createSetting, plugin, sync, 'fadeLastTask', 'Fade last emphasized task',
-		'Dim the task at the limit and its ordinary child items while task fading is active.');
+	addVisualSwitch(createSetting, plugin, sync, 'highlightFirstTask', t('firstName'),
+		t('firstDesc'), 'firstSaveFailed');
+	addVisualSwitch(createSetting, plugin, sync, 'fadeLastTask', t('lastName'),
+		t('lastDesc'), 'lastSaveFailed');
 }
 
 export function addRevealControls(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
 	let property!: TextComponent;
 	let value!: TextComponent;
-	createSetting().setName('Reveal all property name')
-		.setDesc('A matching property disables fading in that note. Blank restores the default.')
+	createSetting().setName(t('revealPropertyName'))
+		.setDesc(t('revealPropertyDesc'))
 		.addText(text => {
 			property = text;
 			text.setPlaceholder(DEFAULT_SETTINGS.metadataProperty).setValue(plugin.settings.metadataProperty);
 		});
-	createSetting().setName('Reveal all property value')
-		.setDesc('Matches text, numbers or list items. A checkbox uses its checked state instead.')
+	createSetting().setName(t('revealValueName'))
+		.setDesc(t('revealValueDesc'))
 		.addText(text => {
 			value = text;
 			text.setPlaceholder('true').setValue(String(plugin.settings.metadataValue));
 		});
-	property.inputEl.setAttribute('aria-label', 'Reveal all property name');
-	value.inputEl.setAttribute('aria-label', 'Reveal all property value');
+	property.inputEl.setAttribute('aria-label', t('revealPropertyName'));
+	value.inputEl.setAttribute('aria-label', t('revealValueName'));
 
-	const applyRow = createSetting().setName('Save reveal settings')
-		.setDesc('Save both values together. An existing reveal_tasks checkbox takes priority for compatibility.');
+	const applyRow = createSetting().setName(t('saveRevealName'))
+		.setDesc(t('saveRevealDesc'));
 	const feedback = applyRow.descEl.createDiv();
 	feedback.setAttribute('role', 'status');
 	feedback.setAttribute('aria-live', 'polite');
@@ -67,14 +68,14 @@ export function addRevealControls(createSetting: CreateSetting, plugin: Decorato
 			property.setValue(plugin.settings.metadataProperty);
 			value.setValue(String(plugin.settings.metadataValue));
 		}
-		feedback.textContent = failed ? 'Could not save the reveal all override. Apply again to retry.'
-			: pending ? 'Saving the reveal all override…' : '';
+		feedback.textContent = failed ? t('revealRetry')
+			: pending ? t('revealSaving') : '';
 		feedback.hidden = feedback.textContent === '';
 	};
 	sync.push(updateControls);
 	applyRow.addButton(button => {
-		button.buttonEl.setAttribute('aria-label', 'Apply reveal all property settings');
-		button.setButtonText('Apply').onClick(async () => {
+		button.buttonEl.setAttribute('aria-label', t('revealApplyAria'));
+		button.setButtonText(t('apply')).onClick(async () => {
 			if (pending) return;
 			const draftProperty = property.inputEl.value;
 			const draftValue = value.inputEl.value;
@@ -92,7 +93,7 @@ export function addRevealControls(createSetting: CreateSetting, plugin: Decorato
 				if (property.inputEl.value === draftProperty && value.inputEl.value === draftValue) dirty = false;
 			} catch {
 				failed = true;
-				new Notice('Could not save the reveal all override.');
+				new Notice(t('revealSaveFailed'));
 			} finally {
 				pending = false;
 				button.setDisabled(false);

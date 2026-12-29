@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 // installed plugin, browser API or external service is used by this test.
 async function loadHost(mode) {
 const { outputFiles } = await build({
-	entryPoints: ['src/settings.ts'],
+	stdin: { contents: 'export * from "./src/settings.ts"; export { catalogs } from "./src/i18n/index.ts";', resolveDir: process.cwd() },
 	bundle: true,
 	write: false,
 	format: 'esm',
@@ -39,7 +39,8 @@ const { outputFiles } = await build({
 						}
 						addDropdown(callback) {
 							this.dropdown = {
-								addOption() { return this; },
+								options: [],
+								addOption(value, label) { this.options.push([value, label]); return this; },
 								setValue(value) { this.value = value; return this; },
 								onChange(callback) { this.change = callback; return this; },
 							};
@@ -48,7 +49,7 @@ const { outputFiles } = await build({
 						addButton(callback) {
 							this.button = {
 								buttonEl: new Element(),
-								setButtonText() { return this; },
+								setButtonText(label) { this.label = label; return this; },
 								setDisabled(value) { this.disabled = value; return this; },
 								onClick(callback) { this.click = callback; return this; },
 							};
@@ -58,13 +59,13 @@ const { outputFiles } = await build({
 							this.input = new Element();
 							const text = {
 								inputEl: this.input,
-								setPlaceholder() { return this; },
+								setPlaceholder(value) { this.inputEl.placeholder = value; return this; },
 								setValue(value) { this.inputEl.value = value; return this; },
 							};
 							callback(text); return this;
 						}
 					}
-					${mode === 'modern' ? `export class SettingGroup {
+					${mode === 'modern' ? `export function getLanguage() { return globalThis.testLanguage; } export class SettingGroup {
 						constructor(container) { this.group = true; this.children = []; container.children.push(this); }
 						setHeading(heading) { this.heading = heading; return this; }
 						addSetting(callback) { callback(new Setting(this)); return this; }
@@ -83,7 +84,7 @@ function rows(container) {
 function findRow(container, name) { return rows(container).find(row => row.name === name); }
 
 for (const mode of ['modern', 'legacy']) {
-const { DecorationSettingTab, normalizeSettings, DEFAULT_SETTINGS } = await loadHost(mode);
+const { DecorationSettingTab, normalizeSettings, DEFAULT_SETTINGS, catalogs } = await loadHost(mode);
 const test = (name, fn) => nodeTest(name + ' (' + mode + ')', fn);
 
 function fixture() {
@@ -383,5 +384,92 @@ test('native sections or accessible legacy headings group every control exactly 
   verify();
   tab.display();
   verify();
+});
+
+test('visible strings follow host locale, and localized edits retain literal keys and values', async () => {
+  // Keep localization text in catalogs only; verify each rendered row uses its
+  // own semantic key, independent of a particular translation's wording.
+  const groupKeys = [
+    ['appearanceGroup', ['fadeName','countName','scopeName','firstName','lastName']],
+    ['propertiesGroup', ['scopePropertyName','limitPropertyName','savePropertyNamesName']],
+    ['revealGroup', ['revealPropertyName','revealValueName','saveRevealName']],
+  ];
+  const descKeys = ['fadeDesc','countDesc','scopeDesc','firstDesc','lastDesc',
+    'scopePropertyDesc','limitPropertyDesc','savePropertyNamesDesc',
+    'revealPropertyDesc','revealValueDesc','saveRevealDesc'];
+  const oldLanguage = globalThis.testLanguage;
+  try {
+    for (const language of ['zh', 'zh-TW', 'ja', 'en', 'de', 'zh-CN']) {
+      globalThis.testLanguage = language;
+      const locale = mode === 'legacy' ? 'en' : language === 'zh-CN' ? 'zh' : language === 'de' ? 'en' : language;
+      const catalog = catalogs[locale];
+      const want = {
+        groups: groupKeys.map(([heading, rowKeys]) => [catalog[heading], rowKeys.map(key => catalog[key])]),
+        desc: descKeys.map(key => catalog[key]),
+        options: [['heading', catalog.scopeHeading], ['note', catalog.scopeNote]],
+        apply: catalog.apply, propAria: catalog.propertyNamesApplyAria, revealAria: catalog.revealApplyAria,
+        countInvalid: catalog.countInvalid.replace('{count}', '3'),
+        propInvalid: catalog.propertyNamesInvalid, countNotice: catalog.countSaveFailed,
+        firstNotice: catalog.firstSaveFailed, lastNotice: catalog.lastSaveFailed, propNotice: catalog.propertyNamesSaveFailed,
+        propRetry: catalog.propertyNamesRetry, revealNotice: catalog.revealSaveFailed, revealRetry: catalog.revealRetry,
+        scopeNotice: catalog.scopeSaveFailed, fadeNotice: catalog.fadeSaveFailed,
+      };
+      const { plugin, containerEl, input, feedback } = fixture();
+      const names = want.groups.flatMap(group => group[1]);
+      const all = rows(containerEl);
+      assert.deepEqual(all.map(row => row.name), names);
+      assert.deepEqual(all.map(row => row.desc), want.desc);
+      assert.deepEqual(containerEl.children.filter(row => mode === 'modern' ? row.group : row.heading)
+        .map(row => mode === 'modern' ? row.heading : row.name), want.groups.map(group => group[0]));
+      const [fade, count, scope, first, last, scopeKey, limitKey, propApply, revealKey, revealValue, revealApply] = all;
+      assert.deepEqual(scope.dropdown.options, want.options);
+      assert.equal(input.attributes.get('aria-label'), count.name);
+      for (const row of [scopeKey, limitKey, revealKey, revealValue]) assert.equal(row.input.attributes.get('aria-label'), row.name);
+      assert.equal(propApply.button.label, want.apply);
+      assert.equal(revealApply.button.label, want.apply);
+      assert.equal(propApply.button.buttonEl.attributes.get('aria-label'), want.propAria);
+      assert.equal(revealApply.button.buttonEl.attributes.get('aria-label'), want.revealAria);
+      assert.deepEqual([scopeKey,limitKey,revealKey,revealValue].map(row => row.input.placeholder),
+        ['task-focus-scope','task-focus-limit','reveal_tasks','true']);
+      type(input, '0');
+      assert.equal(feedback.textContent, want.countInvalid);
+      type(scopeKey.input, 'same');
+      type(limitKey.input, 'same');
+      assert.equal(propApply.descEl.children[0].textContent, want.propInvalid);
+      assert.equal(plugin.saves.length, 0);
+      // Exercise change/failure notices after locale selection; the UI remains editable.
+      const save = plugin.saveSettings.bind(plugin);
+      plugin.saveSettings = async () => { throw new Error('disk unavailable'); };
+      type(input, '7'); enter(input); await settle();
+      await first.toggle.change(false);
+      await last.toggle.change(false);
+      await scope.dropdown.change('note');
+      await fade.toggle.change(false);
+      type(scopeKey.input, 'custom-scope');
+      type(limitKey.input, 'custom-limit');
+      await propApply.button.click();
+      assert.equal(propApply.descEl.children[0].textContent, want.propRetry);
+      type(revealKey.input, 'custom-reveal');
+      type(revealValue.input, 'false');
+      await revealApply.button.click();
+      assert.equal(revealApply.descEl.children[0].textContent, want.revealRetry);
+      assert.deepEqual(globalThis.testNotices,[want.countNotice,want.firstNotice,want.lastNotice,want.scopeNotice,want.fadeNotice,want.propNotice,want.revealNotice]);
+      plugin.saveSettings = save;
+      enter(input); await settle();
+      await scope.dropdown.change('note');
+      await propApply.button.click();
+      await revealApply.button.click();
+      assert.equal(plugin.settings.displayTaskNumber, 7);
+      assert.equal(plugin.settings.taskScope, 'note');
+      assert.equal(plugin.settings.scopeProperty, 'custom-scope');
+      assert.equal(plugin.settings.limitProperty, 'custom-limit');
+      assert.equal(plugin.settings.metadataProperty, 'custom-reveal');
+      assert.equal(plugin.settings.metadataValue, false);
+      assert.equal(Object.hasOwn(plugin.settings, 'language'), false);
+    }
+  } finally {
+    if (oldLanguage === undefined) delete globalThis.testLanguage;
+    else globalThis.testLanguage = oldLanguage;
+  }
 });
 }

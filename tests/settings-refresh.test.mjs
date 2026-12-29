@@ -5,20 +5,20 @@ import { build } from 'esbuild';
 // Bundle the actual plugin and CM extensions with only Obsidian's unavailable
 // runtime mocked. No note or plugin settings are read from a vault.
 const result = await build({
-  entryPoints: ['src/main.ts'], bundle: true, write: false, format: 'esm', platform: 'node',
+  stdin: { contents: 'export { default } from "./src/main.ts"; export { catalogs } from "./src/i18n/index.ts";', resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{
     name: 'mock-obsidian',
     setup(builder) {
       builder.onResolve({ filter: /^obsidian$/ }, () => ({ path: 'host', namespace: 'mock' }));
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
-        contents: 'export const Platform = { get isMobile() { return globalThis.__taskFocusTestMobile === true; } }; export class Plugin {} export class PluginSettingTab {} export class Setting {} export class MarkdownView {} export const editorInfoField=undefined, editorViewField=undefined; export class Notice {} export function setIcon() {}',
+        contents: 'export const Platform = { get isMobile() { return globalThis.__taskFocusTestMobile === true; } }; export class Plugin {} export class PluginSettingTab {} export class Setting {} export class MarkdownView {} export const editorInfoField=undefined, editorViewField=undefined; export class Notice { constructor(message) { globalThis.testRuntimeNotices?.push(message); } } export function setIcon() {} export function getLanguage() { return globalThis.testLanguage; }',
       }));
     },
   }],
 });
 const defaults = { taskScope: 'heading', scopeProperty: 'task-focus-scope', limitProperty: 'task-focus-limit',
   highlightFirstTask: true, fadeLastTask: true, metadataProperty: 'reveal_tasks', metadataValue: true };
-const { default: DecoratorPlugin } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
+const { default: DecoratorPlugin, catalogs } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
 
 test('refresh uses a single registered extension array and coalesces updates without changing note content', () => {
   const previousWindow = globalThis.window;
@@ -258,4 +258,50 @@ test('legacy appearance commands use the serialized settings path and preserve o
     plugin.toggleVisualSwitch('highlightFirstTask'),
   ]);
   assert.deepEqual(disk, { ...original, fadeLastTask: true });
+});
+
+
+test('command names and status bar labels localize without changing command IDs or setting keys', async () => {
+  const oldLanguage = globalThis.testLanguage;
+  const oldNotices = globalThis.testRuntimeNotices;
+  try {
+    for (const locale of ['en','zh','zh-TW','ja','fr']) {
+      globalThis.testLanguage = locale;
+      globalThis.testRuntimeNotices = [];
+      const catalog = catalogs[locale] ?? catalogs.en;
+      const want = { commands: [catalog.commandFade,catalog.commandFirst,catalog.commandLast],
+        status: [catalog.statusReveal,catalog.statusFade], errors: [catalog.fadeSaveFailed,catalog.appearanceSaveFailed] };
+      const plugin = new DecoratorPlugin();
+      const commands = [];
+      const attrs = new Map();
+      const item = {
+        empty() {}, addClass() {}, addEventListener() {},
+        createSpan() {return {addClass() {}};},
+        setAttribute(key,value) {attrs.set(key,value);},
+      };
+      plugin.loadData = async () => ({});
+      plugin.saveData = async () => {throw new Error('disk unavailable');};
+      plugin.registerEditorExtension = () => {};
+      plugin.addStatusBarItem = () => item;
+      plugin.addSettingTab = () => {};
+      plugin.addCommand = command => commands.push(command);
+      await plugin.onload();
+      assert.deepEqual(commands.map(c => c.id), ['toggle-task-fade','toggle-highlight-first','toggle-fade-last']);
+      assert.deepEqual(commands.map(c => c.name), want.commands);
+      assert.equal(attrs.get('aria-label'), want.status[0]);
+      plugin.settings.enableTaskFade = false;
+      plugin.updateStatusBarItem();
+      assert.equal(attrs.get('aria-label'), want.status[1]);
+      await commands[0].callback();
+      await commands[1].callback();
+      await commands[2].callback();
+      assert.deepEqual(globalThis.testRuntimeNotices,[want.errors[0],want.errors[1],want.errors[1]]);
+      plugin.onunload();
+    }
+  } finally {
+    if (oldLanguage === undefined) delete globalThis.testLanguage;
+    else globalThis.testLanguage = oldLanguage;
+    if (oldNotices === undefined) delete globalThis.testRuntimeNotices;
+    else globalThis.testRuntimeNotices = oldNotices;
+  }
 });

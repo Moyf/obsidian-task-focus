@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { App, Notice, PluginSettingTab } from 'obsidian';
 import type DecoratorPlugin from './main';
 import { isTaskScope, parseDisplayTaskNumber } from './settings-values';
@@ -29,11 +30,11 @@ export class DecorationSettingTab extends PluginSettingTab {
 		this.syncCommittedControls = [];
 		const { containerEl } = this;
 		containerEl.empty();
-		const appearance = createSettingSection(containerEl, 'Task appearance');
+		const appearance = createSettingSection(containerEl, t('appearanceGroup'));
 
 		appearance()
-			.setName('Fade tasks beyond the limit')
-			.setDesc('Dim tasks after the highlighted tasks. Faded tasks remain editable.')
+			.setName(t('fadeName'))
+			.setDesc(t('fadeDesc'))
 			.addToggle(toggle => {
 				let revision = 0;
 				let pending = false;
@@ -48,7 +49,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 					} catch {
 						if (current !== revision) return;
 						toggle.setValue(this.plugin.settings.enableTaskFade);
-						new Notice('Could not save the task fade setting.');
+						new Notice(t('fadeSaveFailed'));
 					} finally {
 						if (current === revision) {
 							pending = false;
@@ -59,14 +60,14 @@ export class DecorationSettingTab extends PluginSettingTab {
 			});
 
 		const countSetting = appearance()
-			.setName('Tasks to emphasize')
-			.setDesc('Uses the scope below; leave the field to apply the limit.');
+			.setName(t('countName'))
+			.setDesc(t('countDesc'));
 
 		countSetting.addText(text => {
 			text.setPlaceholder('3').setValue(String(this.plugin.settings.displayTaskNumber));
 			const input = text.inputEl;
 			input.inputMode = 'numeric';
-			input.setAttribute('aria-label', 'Tasks to emphasize');
+			input.setAttribute('aria-label', t('countName'));
 			const feedback = countSetting.descEl.createDiv();
 			feedback.setAttribute('role', 'status');
 			feedback.setAttribute('aria-live', 'polite');
@@ -80,11 +81,11 @@ export class DecorationSettingTab extends PluginSettingTab {
 				const count = parseDisplayTaskNumber(input.value);
 				input.setAttribute('aria-invalid', String(count === null));
 				const message = count === null
-					? `Enter a positive whole number. Still using ${String(this.plugin.settings.displayTaskNumber)}.`
+					? t('countInvalid', this.plugin.settings.displayTaskNumber)
 					: count === failedCount
-						? 'The task limit could not be saved. Press Enter or leave the field to retry.'
+						? t('countRetry')
 						: count === pendingCount
-							? 'Saving the task limit…'
+							? t('countSaving')
 							: '';
 				feedback.hidden = message === '';
 				feedback.textContent = message;
@@ -121,7 +122,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 					pendingCount = null;
 					failedCount = count;
 					validate();
-					new Notice('Could not save the task limit.');
+					new Notice(t('countSaveFailed'));
 				});
 			};
 
@@ -135,15 +136,15 @@ export class DecorationSettingTab extends PluginSettingTab {
 			});
 		});
 		appearance()
-			.setName('Task emphasis scope')
-			.setDesc('Restart the count at each heading, or count tasks across the whole note.')
+			.setName(t('scopeName'))
+			.setDesc(t('scopeDesc'))
 			.addDropdown(dropdown => {
 				let revision = 0;
 				let pending = false;
 				this.syncCommittedControls.push(() => {
 					if (!pending) dropdown.setValue(this.plugin.settings.taskScope);
 				});
-				dropdown.addOption('heading', 'Per heading').addOption('note', 'Whole note')
+				dropdown.addOption('heading', t('scopeHeading')).addOption('note', t('scopeNote'))
 					.setValue(this.plugin.settings.taskScope).onChange(async value => {
 						if (!isTaskScope(value)) return;
 						const current = ++revision;
@@ -151,7 +152,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 						try {
 							await this.plugin.saveSettings({ taskScope: value });
 						} catch {
-							if (current === revision) new Notice('Could not save the task scope.');
+							if (current === revision) new Notice(t('scopeSaveFailed'));
 						} finally {
 							if (current === revision) {
 								pending = false;
@@ -161,9 +162,9 @@ export class DecorationSettingTab extends PluginSettingTab {
 					});
 			});
 		addAppearanceControls(appearance, this.plugin, this.syncCommittedControls);
-		const properties = createSettingSection(containerEl, 'Note property overrides');
+		const properties = createSettingSection(containerEl, t('propertiesGroup'));
 		addPropertyControls(properties, this.plugin, this.syncCommittedControls);
-		const reveal = createSettingSection(containerEl, 'Reveal all override');
+		const reveal = createSettingSection(containerEl, t('revealGroup'));
 		addRevealControls(reveal, this.plugin, this.syncCommittedControls);
 
 	}

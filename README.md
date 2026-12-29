@@ -77,6 +77,18 @@ No YAML migration is necessary; note metadata is read independently in each edit
 Unsaved property edits take effect when Obsidian refreshes the file metadata cache;
 the plugin does not synchronously scan editor text or override cached metadata.
 
+## Languages (i18n)
+
+Task Focus follows Obsidian's interface language: English, Simplified Chinese,
+Traditional Chinese, and Japanese. Other languages (and Obsidian versions
+before 1.8.7, which do not expose the public language API) use English.
+Property names, YAML values, command IDs, and saved preferences are not
+translated. Change the interface language in Obsidian itself.
+
+To contribute a translation, edit the locale catalog in `src/i18n/`, keeping
+the semantic keys and interpolation tokens defined by the English source.
+Run `node --test tests/i18n.test.mjs tests/settings-ui.test.mjs` after changes.
+
 ## Privacy and compatibility
 
 Task Focus runs locally in the Markdown editor. It does not send note contents or settings to any server, collect telemetry, require an account, or access files outside your vault. Faded tasks remain editable; the plugin does not rewrite your note text. The status bar toggle is desktop-only; the command and settings are available without it. Mobile has not yet been tested.

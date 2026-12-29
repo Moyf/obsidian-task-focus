@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { Notice, type TextComponent } from 'obsidian';
 import type { CreateSetting } from './setting-section';
 import type DecoratorPlugin from './main';
@@ -8,24 +9,24 @@ export function addPropertyControls(createSetting: CreateSetting, plugin: Decora
 	let scope!: TextComponent;
 	let limit!: TextComponent;
 	createSetting()
-		.setName('Scope property name')
-		.setDesc('A note property with value “heading” or “note”. Blank restores the default.')
+		.setName(t('scopePropertyName'))
+		.setDesc(t('scopePropertyDesc'))
 		.addText(text => {
 			scope = text;
 			text.setPlaceholder(DEFAULT_SETTINGS.scopeProperty).setValue(plugin.settings.scopeProperty);
 		});
 	createSetting()
-		.setName('Limit property name')
-		.setDesc('A note property containing a positive whole number. Blank restores the default.')
+		.setName(t('limitPropertyName'))
+		.setDesc(t('limitPropertyDesc'))
 		.addText(text => {
 			limit = text;
 			text.setPlaceholder(DEFAULT_SETTINGS.limitProperty).setValue(plugin.settings.limitProperty);
 		});
-	scope.inputEl.setAttribute('aria-label', 'Scope property name');
-	limit.inputEl.setAttribute('aria-label', 'Limit property name');
+	scope.inputEl.setAttribute('aria-label', t('scopePropertyName'));
+	limit.inputEl.setAttribute('aria-label', t('limitPropertyName'));
 	const applyRow = createSetting()
-		.setName('Save property names')
-		.setDesc('Save both property names together. Existing notes are never modified.');
+		.setName(t('savePropertyNamesName'))
+		.setDesc(t('savePropertyNamesDesc'));
 	const feedback = applyRow.descEl.createDiv();
 	feedback.setAttribute('role', 'status');
 	feedback.setAttribute('aria-live', 'polite');
@@ -38,9 +39,9 @@ export function addPropertyControls(createSetting: CreateSetting, plugin: Decora
 		scope.inputEl.setAttribute('aria-invalid', String(!names));
 		limit.inputEl.setAttribute('aria-invalid', String(!names));
 		feedback.textContent = !names
-			? 'Use distinct names with letters, digits, spaces, hyphens, underscores or periods. Previous names remain in use.'
-			: failed ? 'Could not save property names. Apply again to retry.'
-			: pending ? 'Saving property names…' : '';
+			? t('propertyNamesInvalid')
+			: failed ? t('propertyNamesRetry')
+			: pending ? t('propertyNamesSaving') : '';
 		feedback.hidden = feedback.textContent === '';
 		return names;
 	};
@@ -53,8 +54,8 @@ export function addPropertyControls(createSetting: CreateSetting, plugin: Decora
 	};
 	sync.push(updateControls);
 	applyRow.addButton(button => {
-		button.buttonEl.setAttribute('aria-label', 'Apply scope and limit property names');
-		button.setButtonText('Apply').onClick(async () => {
+		button.buttonEl.setAttribute('aria-label', t('propertyNamesApplyAria'));
+		button.setButtonText(t('apply')).onClick(async () => {
 			const names = validate();
 			if (!names || pending) return;
 			const draftScope = scope.inputEl.value;
@@ -68,7 +69,7 @@ export function addPropertyControls(createSetting: CreateSetting, plugin: Decora
 				if (scope.inputEl.value === draftScope && limit.inputEl.value === draftLimit) dirty = false;
 			} catch {
 				failed = true;
-				new Notice('Could not save property names.');
+				new Notice(t('propertyNamesSaveFailed'));
 			} finally {
 				pending = false;
 				button.setDisabled(false);

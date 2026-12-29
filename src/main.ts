@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { Notice, Platform, Plugin, setIcon } from 'obsidian';
 import { normalizeSettings, DecoratorPluginSettings, DecorationSettingTab } from './settings';
 import { createTaskMarkerPlugin } from './plugins/taskMarkerPlugin';
@@ -42,17 +43,17 @@ export default class DecoratorPlugin extends Plugin {
 		// Add command to toggle task fade effect
 		this.addCommand({
 			id: 'toggle-task-fade',
-			name: 'Toggle task fade effect',
+			name: t('commandFade'),
 			callback: () => this.toggleTaskFade(),
 		});
 		this.addCommand({
 			id: 'toggle-highlight-first',
-			name: 'Toggle highlight first task',
+			name: t('commandFirst'),
 			callback: () => this.toggleVisualSwitch('highlightFirstTask'),
 		});
 		this.addCommand({
 			id: 'toggle-fade-last',
-			name: 'Toggle fade last emphasized task',
+			name: t('commandLast'),
 			callback: () => this.toggleVisualSwitch('fadeLastTask'),
 		});
 
@@ -103,7 +104,7 @@ export default class DecoratorPlugin extends Plugin {
 		try {
 			await this.saveSettings(previous => ({ enableTaskFade: !previous.enableTaskFade }));
 		} catch {
-			new Notice('Could not save the task fade setting.');
+			new Notice(t('fadeSaveFailed'));
 		}
 	}
 
@@ -111,7 +112,7 @@ export default class DecoratorPlugin extends Plugin {
 		try {
 			await this.saveSettings(previous => ({ [key]: !previous[key] }));
 		} catch {
-			new Notice('Could not save the task appearance setting.');
+			new Notice(t('appearanceSaveFailed'));
 		}
 	}
 
@@ -156,10 +157,10 @@ export default class DecoratorPlugin extends Plugin {
 		// eye 表示查看所有任务（禁用模糊），eye-off 表示启用模糊
 		if (this.settings.enableTaskFade) {
 			setIcon(iconEl, 'eye-off');
-			this.statusBarItem.setAttribute('aria-label', 'Click to view all tasks');
+			this.statusBarItem.setAttribute('aria-label', t('statusReveal'));
 		} else {
 			setIcon(iconEl, 'eye');
-			this.statusBarItem.setAttribute('aria-label', 'Click to fade tasks beyond limit');
+			this.statusBarItem.setAttribute('aria-label', t('statusFade'));
 		}
 	}
 }

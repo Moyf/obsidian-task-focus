@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 const executablePath = process.env.CHROMIUM_EXECUTABLE;
 const playwrightModule = process.env.PLAYWRIGHT_MODULE;
-for (const legacy of [false, true]) test('per-view metadata events refresh real CM views in Chromium without edits (' + (legacy ? 'legacy' : 'modern') + ')', {skip: !executablePath || !playwrightModule}, async () => {
+for (const mode of ['modern', 'legacy', 'missing']) test('per-view metadata events refresh real CM views in Chromium without edits (' + mode + ')', {skip: !executablePath || !playwrightModule}, async () => {
   const folder = await mkdtemp(join(tmpdir(), 'task-focus-browser-'));
   try {
     await build({
@@ -19,7 +19,7 @@ for (const legacy of [false, true]) test('per-view metadata events refresh real 
         setup(builder) {
           builder.onResolve({filter:/^obsidian$/}, () => ({path:'host', namespace:'fixture'}));
           builder.onLoad({filter:/.*/,namespace:'fixture'}, () => ({
-            contents:'import {StateField} from "@codemirror/state"; const field=StateField.define({create:()=>null,update:value=>value}); export const editorInfoField='+(legacy?'undefined':'field')+'; export const editorViewField=field;',
+            contents:'import {StateField} from "@codemirror/state"; const field=StateField.define({create:()=>null,update:value=>value}); export const editorInfoField='+(mode==='modern'?'field':'undefined')+'; export const editorViewField='+(mode==='missing'?'undefined':'field')+';',
             resolveDir:process.cwd(),
           }));
         },

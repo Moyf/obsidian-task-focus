@@ -1,4 +1,6 @@
-import { editorInfoField, editorViewField, type App, type TFile } from 'obsidian';
+import * as obsidian from 'obsidian';
+import type { App, MarkdownFileInfo, TFile } from 'obsidian';
+import type { StateField } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 
 export interface NoteSettingsSource {
@@ -10,10 +12,11 @@ export function createNoteSettingsSource(app: App): NoteSettingsSource {
 	// The public per-editor field identifies the file even for inactive split panes.
 	// A MarkdownFileInfo object may be reused, so resolve its file on each read.
 	// Older supported Obsidian versions expose the equivalent editorViewField.
-	// eslint-disable-next-line @typescript-eslint/no-deprecated, @typescript-eslint/no-unnecessary-condition
-	const field = editorInfoField ?? editorViewField;
+	// The installed host can predate the modern export even though the current
+	// development typings declare both. Model that compatibility surface honestly.
+	const fields: { editorInfoField?: StateField<MarkdownFileInfo>; editorViewField?: StateField<MarkdownFileInfo> } = obsidian;
+	const field = fields.editorInfoField ?? fields.editorViewField;
 	// Current type definitions assume both exports exist; legacy runtime may lack them.
-	// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 	const fileFor = (view: EditorView): TFile | null => field ? view.state.field(field, false)?.file ?? null : null;
 	const matches = (view: EditorView, file: { path: string }): boolean => fileFor(view)?.path === file.path;
 	return {

@@ -3,9 +3,8 @@
 	"name": "Task Focus",
 	"version": "0.1.0",
 	"minAppVersion": "0.15.0",
-	"description": "Add decorations for specific tasks, help you focus.",
+	"description": "Highlight important tasks and dim other tasks in the editor.",
 	"author": "Moy",
 	"authorUrl": "https://github.com/Moyf",
-	"fundingUrl": "",
 	"isDesktopOnly": false
 }

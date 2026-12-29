@@ -24,7 +24,7 @@ export default defineConfig([
 			},
 		},
 	},
-	...obsidianmd.configs?.['recommended'] as Linter.Config[],
+	...obsidianmd.configs.recommended,
 	globalIgnores([
 		"node_modules",
 		"dist",
@@ -33,5 +33,7 @@ export default defineConfig([
 		"version-bump.mjs",
 		"versions.json",
 		"main.js",
+		"tests",
+		"**/*.test.*",
 	]),
 ]);

@@ -50,3 +50,9 @@ task-focus-limit: 5
   note content; settings never write or migrate YAML properties.
 - Properties are read from the editor's own note via Obsidian's metadata
   cache. Changes apply after Obsidian refreshes that cache.
+
+## Privacy and compatibility
+
+Task Focus runs locally in the Markdown editor. It does not send note contents or settings to any server, collect telemetry, require an account, or access files outside your vault. Faded tasks remain editable; the plugin does not rewrite your note text. The status bar toggle is desktop-only; the command and settings are available without it. Mobile has not yet been tested.
+
+Licensed under [0-BSD](LICENSE), retaining the original Obsidian sample plugin copyright.

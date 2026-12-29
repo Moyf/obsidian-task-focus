@@ -39,7 +39,8 @@ const cache = new Map<any, any>([
   [a, {'task-focus-scope':'note','task-focus-limit':2}],
   [b, {'task-focus-scope':'heading','task-focus-limit':1}],
 ]);
-const metadataCache = Object.assign(bus(), {getFileCache(file: any) { return {frontmatter: cache.get(file)}; }});
+let metadataReads = 0;
+const metadataCache = Object.assign(bus(), {getFileCache(file: any) { metadataReads++; return {frontmatter: cache.get(file)}; }});
 const workspace = Object.assign(bus(), {getActiveFile() {throw new Error('must not read active file');}});
 const vault = bus();
 const app = {metadataCache,workspace,vault};
@@ -62,7 +63,7 @@ function make(info: {file: any}) {
   root.style.height = '210px';
   document.body.append(root);
   let state = EditorState.create({doc: original, extensions: [
-    fixture, fileField.init(() => info as never), plugin,
+    fixture, ...(fileField ? [fileField.init(() => info as never)] : []), plugin,
     EditorView.updateListener.of(u => {builds++; if (u.docChanged) changes++;}),
   ]});
   ensureSyntaxTree(state, state.doc.length, 1000);
@@ -80,6 +81,17 @@ function row(view: EditorView, n: number, kind: string) {
 }
 async function run() {
   await sleep(100);
+  if (!fileField) {
+    check(views.every(v => row(v,3,'task-num-2') && row(v,5,'task-num-1')), 'missing exports use global heading settings');
+    check(metadataReads === 0, 'no metadata lookup without an editor-to-file association');
+    const before = builds;
+    metadataCache.emit('changed',a); workspace.emit('file-open',b); await sleep();
+    check(builds === before && metadataReads === 0, 'missing exports do not dispatch on metadata');
+    check(changes === 0 && views.every(v => v.state.doc.toString() === original), 'no document transaction');
+    views.forEach(v => v.destroy());
+    check(metadataCache.size === 0 && workspace.size === 0 && vault.size === 0, 'unsubscribe every event');
+    return 'PASS: missing editor exports fall back globally without metadata access or document writes';
+  }
   check(row(av,3,'task-num-2') && row(av,5,'task-marker-fade'), 'A whole note 2');
   check(row(bv,2,'task-num-1') && row(bv,3,'task-marker-fade') && row(bv,5,'task-num-1'), 'B heading 1');
   check(row(cv,5,'task-marker-fade'), 'same-note second pane');

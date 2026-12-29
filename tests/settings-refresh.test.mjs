@@ -11,7 +11,7 @@ const result = await build({
     setup(builder) {
       builder.onResolve({ filter: /^obsidian$/ }, () => ({ path: 'host', namespace: 'mock' }));
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
-        contents: 'export class Plugin {} export class PluginSettingTab {} export class Setting {} export class MarkdownView {} export class Notice {} export function setIcon() {}',
+        contents: 'export const Platform = { get isMobile() { return globalThis.__taskFocusTestMobile === true; } }; export class Plugin {} export class PluginSettingTab {} export class Setting {} export class MarkdownView {} export class Notice {} export function setIcon() {}',
       }));
     },
   }],
@@ -136,5 +136,29 @@ test('serialized field saves commit only successful snapshots and never persist 
     plugin.onunload();
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
+  }
+});
+
+test('mobile initialization skips unsupported status bar but retains editor extension and controls', async () => {
+  const previous = globalThis.__taskFocusTestMobile;
+  globalThis.__taskFocusTestMobile = true;
+  try {
+    const plugin = new DecoratorPlugin();
+    plugin.loadData = async () => ({});
+    let extensions = 0;
+    let settingsTabs = 0;
+    let commands = 0;
+    plugin.registerEditorExtension = () => { extensions++; };
+    plugin.addStatusBarItem = () => assert.fail('status bar is unavailable on mobile');
+    plugin.addSettingTab = () => { settingsTabs++; };
+    plugin.addCommand = () => { commands++; };
+    await plugin.onload();
+    assert.equal(extensions, 1);
+    assert.equal(settingsTabs, 1);
+    assert.equal(commands, 1);
+    plugin.onunload();
+  } finally {
+    if (previous === undefined) delete globalThis.__taskFocusTestMobile;
+    else globalThis.__taskFocusTestMobile = previous;
   }
 });

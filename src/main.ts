@@ -1,4 +1,4 @@
-import { Notice, Plugin, setIcon } from 'obsidian';
+import { Notice, Platform, Plugin, setIcon } from 'obsidian';
 import { normalizeSettings, DecoratorPluginSettings, DecorationSettingTab } from './settings';
 import { createTaskMarkerPlugin } from './plugins/taskMarkerPlugin';
 
@@ -17,25 +17,19 @@ export default class DecoratorPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
 
-		// Register the line highlighter as a CodeMirror editor extension
-		// this.registerEditorExtension([lineHighlighter]);
-		// this.registerEditorExtension([emojiListPlugin]);
 		this.loadTaskMarkerExtension();
 
-		// This creates an icon in the left ribbon.
-		// this.addRibbonIcon('dice', 'Sample', (evt: MouseEvent) => {
-		// 	new Notice('This is a notice!');
-		// });
+		// The status bar is only available on desktop.
+		if (!Platform.isMobile) {
+			this.statusBarItem = this.addStatusBarItem();
+			this.updateStatusBarItem();
 
-		// 添加状态栏按钮来切换任务模糊效果
-		this.statusBarItem = this.addStatusBarItem();
-		this.updateStatusBarItem();
-
-		// 添加点击事件
-		this.statusBarItem.addEventListener('click', (evt: MouseEvent) => {
-			evt.preventDefault();
-			void this.toggleTaskFade();
-		});
+			// 添加点击事件
+			this.statusBarItem.addEventListener('click', (evt: MouseEvent) => {
+				evt.preventDefault();
+				void this.toggleTaskFade();
+			});
+		}
 
 		// This adds a settings tab so the user can configure various aspects of the plugin
 		this.settingsTab = new DecorationSettingTab(this.app, this);
@@ -47,12 +41,6 @@ export default class DecoratorPlugin extends Plugin {
 			name: 'Toggle task fade effect',
 			callback: () => this.toggleTaskFade(),
 		});
-
-		// 如果需要全局 DOM 事件监听，可以在这里添加
-		// this.registerDomEvent(document, 'click', (evt: MouseEvent) => { ... });
-
-		// When registering intervals, this function will automatically clear the interval when the plugin is disabled.
-		// this.registerInterval(window.setInterval(() => console.log('setInterval'), 5 * 60 * 1000));
 
 	}
 
@@ -148,5 +136,3 @@ export default class DecoratorPlugin extends Plugin {
 		}
 	}
 }
-
-// Modal 类可以在需要时添加

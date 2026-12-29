@@ -15,7 +15,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 	}
 
 	refreshCommittedSettings(): void {
-		this.syncCommittedControls.forEach(sync => sync());
+		this.syncCommittedControls.forEach(sync => { sync(); });
 	}
 
 	hide(): void {
@@ -76,7 +76,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 				const count = parseDisplayTaskNumber(input.value);
 				input.setAttribute('aria-invalid', String(count === null));
 				const message = count === null
-					? `Enter a positive whole number. Still using ${this.plugin.settings.displayTaskNumber}.`
+					? `Enter a positive whole number. Still using ${String(this.plugin.settings.displayTaskNumber)}.`
 					: count === failedCount
 						? 'The task limit could not be saved. Press Enter or leave the field to retry.'
 						: count === pendingCount

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-import yaml from 'js-yaml';
+import { parse, stringify } from 'yaml';
 
 const {outputFiles} = await build({
   stdin: {contents: [
@@ -70,27 +70,27 @@ test('frontmatter, indented code, fenced code and neighboring blocks are protect
 test('commands apply, reopen and remove only their own YAML values with local keys', async () => {
   const settings=Object.freeze({...DEFAULT_SETTINGS,scopeProperty:'area',limitProperty:'cap',metadataProperty:'labels',metadataValue:'all'});
   const initial={title:'fixture',labels:['keep'],other:{enabled:true}};
-  let disk=yaml.dump(initial),writes=0;
+  let disk=stringify(initial),writes=0;
   const file={basename:'fixture',extension:'md'};
-  const app={workspace:{getActiveFile:()=>file},metadataCache:{getFileCache:()=>({frontmatter:yaml.load(disk)})},
-    fileManager:{async processFrontMatter(target,edit){assert.equal(target,file);const fm=yaml.load(disk);edit(fm);disk=yaml.dump(fm);writes++}}};
+  const app={workspace:{getActiveFile:()=>file},metadataCache:{getFileCache:()=>({frontmatter:parse(disk)})},
+    fileManager:{async processFrontMatter(target,edit){assert.equal(target,file);const fm=parse(disk);edit(fm);disk=stringify(fm);writes++}}};
   const commands=new Map();
   registerTaskCommands({settings,app,addCommand:c=>commands.set(c.id,c)});
   const open=kind=>{
     const cmd=commands.get('configure-note-'+kind);
     assert.equal(cmd.checkCallback(true),true);cmd.checkCallback(false);return globalThis.buttons;
   };
-  const current=()=>effectiveTaskSettings(settings,yaml.load(disk));
+  const current=()=>effectiveTaskSettings(settings,parse(disk));
   open('scope').Cancel();assert.equal(writes,0);
   await open('scope')['Whole note']();
   const buttons=open('limit');globalThis.input.value='0';buttons.Apply();assert.equal(writes,1);
   globalThis.input.value='8';buttons.Apply();assert.equal(open('limit') && globalThis.input.value,'8');
   await open('reveal').Apply();
-  assert.deepEqual(yaml.load(disk),{...initial,area:'note',cap:8,labels:['keep','all']});
+  assert.deepEqual(parse(disk),{...initial,area:'note',cap:8,labels:['keep','all']});
   assert.equal(current().enableTaskFade,false);assert.equal(current().fadeLastTask,false);
   assert.equal(current().taskScope,'note');assert.equal(current().displayTaskNumber,8);
   for(const kind of ['scope','reveal','limit']) await open(kind)['Follow global settings']();
-  assert.deepEqual(yaml.load(disk),initial);
+  assert.deepEqual(parse(disk),initial);
   assert.deepEqual(current(),effectiveTaskSettings(settings));
 });
 

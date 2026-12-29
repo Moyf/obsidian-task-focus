@@ -1,12 +1,13 @@
-import { Notice, Setting, type TextComponent } from 'obsidian';
+import { Notice, type TextComponent } from 'obsidian';
+import type { CreateSetting } from './setting-section';
 import type DecoratorPlugin from './main';
 import { DEFAULT_SETTINGS } from './settings-values';
 
 type VisualSwitch = 'highlightFirstTask' | 'fadeLastTask';
 
-function addVisualSwitch(container: HTMLElement, plugin: DecoratorPlugin, sync: (() => void)[],
+function addVisualSwitch(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[],
 	key: VisualSwitch, name: string, description: string): void {
-	new Setting(container).setName(name).setDesc(description).addToggle(toggle => {
+	createSetting().setName(name).setDesc(description).addToggle(toggle => {
 		let revision = 0;
 		let pending = false;
 		sync.push(() => { if (!pending) toggle.setValue(plugin.settings[key]); });
@@ -28,21 +29,23 @@ function addVisualSwitch(container: HTMLElement, plugin: DecoratorPlugin, sync: 
 }
 
 /** Retain controls from older Task Decorator builds without a note migration. */
-export function addLegacyControls(container: HTMLElement, plugin: DecoratorPlugin, sync: (() => void)[]): void {
-	addVisualSwitch(container, plugin, sync, 'highlightFirstTask', 'Highlight first task',
+export function addAppearanceControls(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
+	addVisualSwitch(createSetting, plugin, sync, 'highlightFirstTask', 'Highlight first task',
 		'Give the first counted task additional emphasis.');
-	addVisualSwitch(container, plugin, sync, 'fadeLastTask', 'Fade last emphasized task',
+	addVisualSwitch(createSetting, plugin, sync, 'fadeLastTask', 'Fade last emphasized task',
 		'Dim the task at the limit and its ordinary child items while task fading is active.');
+}
 
+export function addRevealControls(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
 	let property!: TextComponent;
 	let value!: TextComponent;
-	new Setting(container).setName('Reveal all property name')
+	createSetting().setName('Reveal all property name')
 		.setDesc('A matching property disables fading in that note. Blank restores the default.')
 		.addText(text => {
 			property = text;
 			text.setPlaceholder(DEFAULT_SETTINGS.metadataProperty).setValue(plugin.settings.metadataProperty);
 		});
-	new Setting(container).setName('Reveal all property value')
+	createSetting().setName('Reveal all property value')
 		.setDesc('Matches text, numbers or list items. A checkbox uses its checked state instead.')
 		.addText(text => {
 			value = text;
@@ -51,7 +54,7 @@ export function addLegacyControls(container: HTMLElement, plugin: DecoratorPlugi
 	property.inputEl.setAttribute('aria-label', 'Reveal all property name');
 	value.inputEl.setAttribute('aria-label', 'Reveal all property value');
 
-	const applyRow = new Setting(container).setName('Reveal all override')
+	const applyRow = createSetting().setName('Save reveal settings')
 		.setDesc('Save both values together. An existing reveal_tasks checkbox takes priority for compatibility.');
 	const feedback = applyRow.descEl.createDiv();
 	feedback.setAttribute('role', 'status');
@@ -70,6 +73,7 @@ export function addLegacyControls(container: HTMLElement, plugin: DecoratorPlugi
 	};
 	sync.push(updateControls);
 	applyRow.addButton(button => {
+		button.buttonEl.setAttribute('aria-label', 'Apply reveal all property settings');
 		button.setButtonText('Apply').onClick(async () => {
 			if (pending) return;
 			const draftProperty = property.inputEl.value;

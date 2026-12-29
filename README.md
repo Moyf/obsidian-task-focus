@@ -14,6 +14,10 @@ Formerly Task Decorator in [Moyf/add-decorations](https://github.com/Moyf/add-de
 
 ## How it works
 
+Settings are organized into task appearance, note property overrides, and reveal
+all overrides, using Obsidian's built-in setting groups where available (1.11+),
+and standard settings headings on earlier supported versions.
+
 - Set **Tasks to emphasize** to a positive whole number. Press Enter or leave the field to apply; invalid input leaves the previous number in use.
 - Tasks beyond the limit are visually faded, not hidden or removed. Turn **Fade tasks beyond the limit** off to reveal them.
 - When you complete a parent task, all its child items get special styling

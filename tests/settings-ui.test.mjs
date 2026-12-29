@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import nodeTest from 'node:test';
 import { build } from 'esbuild';
 
 // Bundle the real settings tab with a tiny mocked Obsidian host. No vault,
 // installed plugin, browser API or external service is used by this test.
+async function loadHost(mode) {
 const { outputFiles } = await build({
 	entryPoints: ['src/settings.ts'],
 	bundle: true,
@@ -25,7 +26,8 @@ const { outputFiles } = await build({
 					export class PluginSettingTab { constructor(app) { this.containerEl = app.containerEl; } }
 					export class Notice { constructor(message) { globalThis.testNotices.push(message); } }
 					export class Setting {
-						constructor(container) { container.children.push(this); this.descEl = new Element(); }
+						constructor(container) { container.children.push(this); this.nameEl = new Element(); this.descEl = new Element(); }
+						setHeading() { this.heading = true; return this; }
 						setName(name) { this.name = name; return this; }
 						setDesc(desc) { this.desc = desc; return this; }
 						addToggle(callback) {
@@ -45,6 +47,7 @@ const { outputFiles } = await build({
 						}
 						addButton(callback) {
 							this.button = {
+								buttonEl: new Element(),
 								setButtonText() { return this; },
 								setDisabled(value) { this.disabled = value; return this; },
 								onClick(callback) { this.click = callback; return this; },
@@ -61,12 +64,27 @@ const { outputFiles } = await build({
 							callback(text); return this;
 						}
 					}
+					${mode === 'modern' ? `export class SettingGroup {
+						constructor(container) { this.group = true; this.children = []; container.children.push(this); }
+						setHeading(heading) { this.heading = heading; return this; }
+						addSetting(callback) { callback(new Setting(this)); return this; }
+					}` : ''}
 				`,
 			}));
 		},
 	}],
 });
-const { DecorationSettingTab, normalizeSettings, DEFAULT_SETTINGS } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+}
+
+function rows(container) {
+	return container.children.flatMap(row => row.group ? row.children : row.heading ? [] : [row]);
+}
+function findRow(container, name) { return rows(container).find(row => row.name === name); }
+
+for (const mode of ['modern', 'legacy']) {
+const { DecorationSettingTab, normalizeSettings, DEFAULT_SETTINGS } = await loadHost(mode);
+const test = (name, fn) => nodeTest(name + ' (' + mode + ')', fn);
 
 function fixture() {
 	globalThis.testNotices = [];
@@ -86,7 +104,7 @@ function fixture() {
 	const tab = new DecorationSettingTab({ containerEl }, plugin);
 	plugin.tab = tab;
 	tab.display();
-	const [fade, count] = containerEl.children;
+	const [fade, count] = rows(containerEl);
 	return { plugin, tab, containerEl, fade, count, input: count.input, feedback: count.descEl.children[0] };
 }
 function type(input, value) {
@@ -212,7 +230,7 @@ test('reopened controls reflect late committed values but do not overwrite a new
 	enter(input);
 	tab.hide();
 	tab.display();
-	const reopened = containerEl.children[1].input;
+	const reopened = findRow(containerEl, 'Tasks to emphasize').input;
 	assert.equal(reopened.value, '3');
 	complete();
 	await settle();
@@ -221,12 +239,12 @@ test('reopened controls reflect late committed values but do not overwrite a new
 	plugin.settings = { ...plugin.settings, displayTaskNumber: 11, enableTaskFade: false };
 	tab.refreshCommittedSettings();
 	assert.equal(reopened.value, '12');
-	assert.equal(containerEl.children[0].toggle.value, false);
+	assert.equal(findRow(containerEl, 'Fade tasks beyond the limit').toggle.value, false);
 });
 
 test('scope control and custom property pair validate without committing invalid drafts', async () => {
   const { plugin, containerEl } = fixture();
-  const [, , scope, scopeKey, limitKey, apply] = containerEl.children;
+  const [scope, scopeKey, limitKey, apply] = ['Task emphasis scope', 'Scope property name', 'Limit property name', 'Save property names'].map(name => findRow(containerEl, name));
   await scope.dropdown.change('note');
   assert.equal(plugin.settings.taskScope, 'note');
   type(scopeKey.input, 'my-scope');
@@ -257,7 +275,7 @@ test('invalid stored property names repair only property pair, and a failed draf
     scopeProperty:' focus mode ', limitProperty:'任务数',
   }), {...DEFAULT_SETTINGS, scopeProperty:'focus mode', limitProperty:'任务数'});
   const { plugin, containerEl } = fixture();
-  const [, , scope, scopeKey, limitKey, apply] = containerEl.children;
+  const [scope, scopeKey, limitKey, apply] = ['Task emphasis scope', 'Scope property name', 'Limit property name', 'Save property names'].map(name => findRow(containerEl, name));
   plugin.saveSettings = async () => {throw new Error('disk unavailable');};
   type(scopeKey.input,'name: invalid');
   assert.equal(scopeKey.input.attributes.get('aria-invalid'),'true');
@@ -278,9 +296,9 @@ test('legacy controls preserve existing preferences and save reveal name/value a
   plugin.settings = {...plugin.settings, highlightFirstTask: false, fadeLastTask: true,
     metadataProperty: 'custom reveal', metadataValue: 3};
   tab.refreshCommittedSettings();
-  const find = name => containerEl.children.find(row => row.name === name);
+  const find = name => findRow(containerEl, name);
   const first = find('Highlight first task'), last = find('Fade last emphasized task');
-  const key = find('Reveal all property name'), value = find('Reveal all property value'), apply = find('Reveal all override');
+  const key = find('Reveal all property name'), value = find('Reveal all property value'), apply = find('Save reveal settings');
   assert.equal(first.toggle.value, false);
   assert.equal(last.toggle.value, true);
   assert.equal(key.input.value, 'custom reveal');
@@ -306,8 +324,8 @@ test('legacy controls preserve existing preferences and save reveal name/value a
 
 test('legacy control failure keeps reveal draft retryable, switches revert, unrelated controls remain usable', async () => {
   const { plugin, containerEl } = fixture();
-  const find = name => containerEl.children.find(row => row.name === name);
-  const first = find('Highlight first task'), key = find('Reveal all property name'), value = find('Reveal all property value'), apply = find('Reveal all override');
+  const find = name => findRow(containerEl, name);
+  const first = find('Highlight first task'), key = find('Reveal all property name'), value = find('Reveal all property value'), apply = find('Save reveal settings');
   const save = plugin.saveSettings.bind(plugin);
   plugin.saveSettings = async () => { throw new Error('disk unavailable'); };
   await first.toggle.change(false);
@@ -325,3 +343,45 @@ test('legacy control failure keeps reveal draft retryable, switches revert, unre
   assert.equal(plugin.settings.metadataValue, 'review');
   assert.equal(apply.descEl.children[0].hidden, true);
 });
+
+test('native sections or accessible legacy headings group every control exactly once', () => {
+  const { containerEl, tab } = fixture();
+  const expected = [
+    ['Task appearance', ['Fade tasks beyond the limit', 'Tasks to emphasize', 'Task emphasis scope',
+      'Highlight first task', 'Fade last emphasized task']],
+    ['Note property overrides', ['Scope property name', 'Limit property name', 'Save property names']],
+    ['Reveal all override', ['Reveal all property name', 'Reveal all property value', 'Save reveal settings']],
+  ];
+  function verify() {
+    if (mode === 'modern') {
+      assert.equal(containerEl.children.length, expected.length, 'all rows are created through native groups');
+      assert.ok(containerEl.children.every(group => group.group));
+      assert.deepEqual(containerEl.children.map(group => [group.heading, group.children.map(row => row.name)]), expected);
+    } else {
+      assert.equal(containerEl.children.length, 14, '11 rows and three standard headings');
+      const sections = [];
+      for (const row of containerEl.children) {
+        if (row.heading) {
+          assert.equal(row.nameEl.attributes.get('role'), 'heading');
+          assert.equal(row.nameEl.attributes.get('aria-level'), '2');
+          sections.push([row.name, []]);
+        } else {
+          sections.at(-1)[1].push(row.name);
+        }
+      }
+      assert.deepEqual(sections, expected);
+    }
+    assert.equal(rows(containerEl).length, 11);
+    assert.equal(findRow(containerEl, 'Save property names').button.buttonEl.attributes.get('aria-label'),
+      'Apply scope and limit property names');
+    assert.equal(findRow(containerEl, 'Save reveal settings').button.buttonEl.attributes.get('aria-label'),
+      'Apply reveal all property settings');
+  }
+  verify();
+  tab.hide();
+  tab.display();
+  verify();
+  tab.display();
+  verify();
+});
+}

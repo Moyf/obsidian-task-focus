@@ -1,8 +1,9 @@
-import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
+import { App, Notice, PluginSettingTab } from 'obsidian';
 import type DecoratorPlugin from './main';
 import { isTaskScope, parseDisplayTaskNumber } from './settings-values';
 import { addPropertyControls } from './property-settings-ui';
-import { addLegacyControls } from './legacy-settings-ui';
+import { addAppearanceControls, addRevealControls } from './legacy-settings-ui';
+import { createSettingSection } from './setting-section';
 
 export { DEFAULT_SETTINGS, normalizeSettings } from './settings-values';
 export type { DecoratorPluginSettings } from './settings-values';
@@ -28,8 +29,9 @@ export class DecorationSettingTab extends PluginSettingTab {
 		this.syncCommittedControls = [];
 		const { containerEl } = this;
 		containerEl.empty();
+		const appearance = createSettingSection(containerEl, 'Task appearance');
 
-		new Setting(containerEl)
+		appearance()
 			.setName('Fade tasks beyond the limit')
 			.setDesc('Dim tasks after the highlighted tasks. Faded tasks remain editable.')
 			.addToggle(toggle => {
@@ -56,7 +58,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 				});
 			});
 
-		const countSetting = new Setting(containerEl)
+		const countSetting = appearance()
 			.setName('Tasks to emphasize')
 			.setDesc('Uses the scope below; leave the field to apply the limit.');
 
@@ -132,7 +134,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 				}
 			});
 		});
-		new Setting(containerEl)
+		appearance()
 			.setName('Task emphasis scope')
 			.setDesc('Restart the count at each heading, or count tasks across the whole note.')
 			.addDropdown(dropdown => {
@@ -158,8 +160,11 @@ export class DecorationSettingTab extends PluginSettingTab {
 						}
 					});
 			});
-		addPropertyControls(containerEl, this.plugin, this.syncCommittedControls);
-		addLegacyControls(containerEl, this.plugin, this.syncCommittedControls);
+		addAppearanceControls(appearance, this.plugin, this.syncCommittedControls);
+		const properties = createSettingSection(containerEl, 'Note property overrides');
+		addPropertyControls(properties, this.plugin, this.syncCommittedControls);
+		const reveal = createSettingSection(containerEl, 'Reveal all override');
+		addRevealControls(reveal, this.plugin, this.syncCommittedControls);
 
 	}
 }

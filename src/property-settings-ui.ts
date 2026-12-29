@@ -1,19 +1,20 @@
-import { Notice, Setting, type TextComponent } from 'obsidian';
+import { Notice, type TextComponent } from 'obsidian';
+import type { CreateSetting } from './setting-section';
 import type DecoratorPlugin from './main';
 import { DEFAULT_SETTINGS, parsePropertyNames } from './settings-values';
 
 /** One atomic edit for both names permits swapping them without a collision. */
-export function addPropertyControls(container: HTMLElement, plugin: DecoratorPlugin, sync: (() => void)[]): void {
+export function addPropertyControls(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
 	let scope!: TextComponent;
 	let limit!: TextComponent;
-	new Setting(container)
+	createSetting()
 		.setName('Scope property name')
 		.setDesc('A note property with value “heading” or “note”. Blank restores the default.')
 		.addText(text => {
 			scope = text;
 			text.setPlaceholder(DEFAULT_SETTINGS.scopeProperty).setValue(plugin.settings.scopeProperty);
 		});
-	new Setting(container)
+	createSetting()
 		.setName('Limit property name')
 		.setDesc('A note property containing a positive whole number. Blank restores the default.')
 		.addText(text => {
@@ -22,8 +23,8 @@ export function addPropertyControls(container: HTMLElement, plugin: DecoratorPlu
 		});
 	scope.inputEl.setAttribute('aria-label', 'Scope property name');
 	limit.inputEl.setAttribute('aria-label', 'Limit property name');
-	const applyRow = new Setting(container)
-		.setName('Note property overrides')
+	const applyRow = createSetting()
+		.setName('Save property names')
 		.setDesc('Save both property names together. Existing notes are never modified.');
 	const feedback = applyRow.descEl.createDiv();
 	feedback.setAttribute('role', 'status');
@@ -52,6 +53,7 @@ export function addPropertyControls(container: HTMLElement, plugin: DecoratorPlu
 	};
 	sync.push(updateControls);
 	applyRow.addButton(button => {
+		button.buttonEl.setAttribute('aria-label', 'Apply scope and limit property names');
 		button.setButtonText('Apply').onClick(async () => {
 			const names = validate();
 			if (!names || pending) return;

@@ -11,7 +11,7 @@ const result = await build({
     setup(builder) {
       builder.onResolve({ filter: /^obsidian$/ }, () => ({ path: 'host', namespace: 'mock' }));
       builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
-        contents: 'export const Platform = { get isMobile() { return globalThis.__taskFocusTestMobile === true; } }; export class Plugin {} export class PluginSettingTab {} export class Setting {} export class MarkdownView {} export const editorInfoField=undefined, editorViewField=undefined; export class Notice { constructor(message) { globalThis.testRuntimeNotices?.push(message); } } export function setIcon() {} export function getLanguage() { return globalThis.testLanguage; } export function requireApiVersion() { return false; }',
+        contents: 'export const Platform = { get isMobile() { return globalThis.__taskFocusTestMobile === true; } }; export class Modal {} export class Plugin {} export class PluginSettingTab {} export class Setting {} export class MarkdownView {} export const editorInfoField=undefined, editorViewField=undefined; export class Notice { constructor(message) { globalThis.testRuntimeNotices?.push(message); } } export function setIcon() {} export function getLanguage() { return globalThis.testLanguage; } export function requireApiVersion() { return false; }',
       }));
     },
   }],
@@ -176,7 +176,7 @@ test('mobile initialization skips unsupported status bar but retains editor exte
     await plugin.onload();
     assert.equal(extensions, 1);
     assert.equal(settingsTabs, 1);
-    assert.equal(commands, 3);
+    assert.equal(commands, 8);
     plugin.onunload();
   } finally {
     if (previous === undefined) delete globalThis.__taskFocusTestMobile;
@@ -271,7 +271,7 @@ test('command names and status bar labels localize without changing command IDs 
       globalThis.testLanguage = locale;
       globalThis.testRuntimeNotices = [];
       const catalog = catalogs[locale] ?? catalogs.en;
-      const want = { commands: [catalog.commandFade,catalog.commandFirst,catalog.commandLast],
+      const want = { commands: [catalog.commandFade,catalog.commandFirst,catalog.commandLast,catalog.commandCompleted,catalog.commandPriority,catalog.commandReveal,catalog.commandScope,catalog.commandLimit],
         status: [catalog.statusReveal,catalog.statusFade], errors: [catalog.fadeSaveFailed,catalog.appearanceSaveFailed] };
       const plugin = new DecoratorPlugin();
       const commands = [];
@@ -288,7 +288,7 @@ test('command names and status bar labels localize without changing command IDs 
       plugin.addSettingTab = () => {};
       plugin.addCommand = command => commands.push(command);
       await plugin.onload();
-      assert.deepEqual(commands.map(c => c.id), ['toggle-task-fade','toggle-highlight-first','toggle-fade-last']);
+      assert.deepEqual(commands.map(c => c.id), ['toggle-task-fade','toggle-highlight-first','toggle-fade-last','sort-list-completed','sort-list-priority','configure-note-reveal','configure-note-scope','configure-note-limit']);
       assert.deepEqual(commands.map(c => c.name), want.commands);
       assert.equal(attrs.get('aria-label'), want.status[0]);
       plugin.settings.enableTaskFade = false;

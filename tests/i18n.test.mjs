@@ -21,7 +21,7 @@ async function loadLocaleHost(modern) {
 test('every translation catalog has exactly the same keys and interpolation tokens', async () => {
   const {catalogs} = await loadLocaleHost(true);
   const keys = Object.keys(catalogs.en).sort();
-  assert.equal(keys.length, 77);
+  assert.equal(keys.length, 89);
   assert.deepEqual(Object.keys(catalogs).sort(), ['en','ja','zh','zh-TW'].sort());
   // Locale-specific anchor strings also catch swapped locale imports.
   assert.equal(catalogs.en.apply, 'Apply');

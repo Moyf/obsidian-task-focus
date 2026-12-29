@@ -24,6 +24,25 @@ Start with the task count and scope, then choose whether to emphasize the first 
 - On Obsidian 1.13 and later, **Custom styles** opens separate pages for emphasized and dimmed tasks. The last focused task and blurred tasks have independent opacity sliders. Enable **Customize note properties** to open the property configuration page. Visible settings can be found through Obsidian settings search. Older versions show these controls inline.
 - **Customize note properties** is off by default and reveals both property settings groups when enabled. The configured note overrides still take effect when the groups are hidden.
 
+### Commands for the current list
+
+Put the cursor on a list item in the Markdown editor. The command works on the surrounding list block, even with a text selection. A blank line between top-level items ends the block. Each uninterrupted run of sibling tasks is sorted independently, including nested lists. Plain list items stay in place. Child items, indented continuation lines and fenced examples move with their parent. Use **Undo** once to undo the whole edit.
+
+- **Move completed tasks to the bottom of the current list** keeps the original order within each group.
+- **Sort current list by trailing priority and move completed tasks last** sorts open tasks by the final marker, in the order 🔺 → ⏫ → 🔼 → unmarked → 🔽 → ⏬. Equal priorities keep their original order. Markers inside the text and timestamps do not change priority.
+
+Both commands recognize unordered checkbox items. Checked tasks (`[x]` or `[X]`), cancelled tasks (`[-]`) and tasks containing ✅ follow the open tasks. Tasks ending in ✅ form the final group. Fenced code and frontmatter are excluded.
+
+### Commands for the current note
+
+On Obsidian 1.4.4 or later, open a Markdown note and use the command palette. Each action changes one note override through Obsidian’s frontmatter API. Choose **Cancel** to leave the note untouched or **Follow global settings** to clear that override. Global preferences are unchanged. Obsidian may reformat the YAML when saving.
+
+- **Configure full task visibility in the current note** disables blur and last-task dimming. An existing `reveal_tasks` checkbox takes precedence. Otherwise the command uses the configured property and matching value. Existing lists retain unrelated entries. Restoring removes the checkbox override and matching values.
+- **Change the task focus scope for the current note** chooses per-heading or whole-note counting.
+- **Change the task focus limit for the current note** sets a positive whole number.
+
+The commands use the configured property names even when the property settings are hidden. Conflicting names or incompatible values are rejected to protect existing data. Changes take effect when Obsidian updates the note metadata.
+
 ### Per-heading or whole-note focus
 
 **Task focus scope** defaults to **Per heading**: the first N tasks are
@@ -99,7 +118,7 @@ Run `node --test tests/i18n.test.mjs tests/settings-ui.test.mjs` after changes.
 
 ## Privacy and compatibility
 
-Task Focus runs locally in the Markdown editor. It does not send note contents or settings to any server, collect telemetry, require an account, or access files outside your vault. Blurred tasks remain editable; the plugin does not rewrite your note text. The status bar toggle is desktop-only; the command and settings are available without it. Mobile has not yet been tested.
+Task Focus runs locally in the Markdown editor. It does not send note contents or settings to any server, collect telemetry, require an account, or access files outside your vault. Blurred tasks remain editable. Only explicit list sorting and note override commands edit the note. The status bar toggle is desktop-only; the command and settings are available without it. Mobile has not yet been tested.
 
 Licensed under [0-BSD](LICENSE), retaining the original Obsidian sample plugin copyright.
 

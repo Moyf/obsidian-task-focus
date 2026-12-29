@@ -1,3 +1,4 @@
+import { registerTaskCommands } from './task-commands';
 import { t } from './i18n';
 import { Notice, Platform, Plugin, setIcon } from 'obsidian';
 import { normalizeSettings, DecoratorPluginSettings, DecorationSettingTab } from './settings';
@@ -56,7 +57,7 @@ export default class DecoratorPlugin extends Plugin {
 			name: t('commandLast'),
 			callback: () => this.toggleVisualSwitch('fadeLastTask'),
 		});
-
+		registerTaskCommands(this);
 	}
 
 	onunload() {

@@ -1,6 +1,6 @@
 # Task Focus
 
-[![Obsidian](https://img.shields.io/badge/dynamic/json?logo=obsidian&logoColor=white&color=%23483699&label=Downloads&query=%24%5B%22task-decorator%22%5D.downloads&url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json)](https://obsidian.md/plugins?id=task-decorator) [![Release](https://img.shields.io/github/v/release/Moyf/task-focus?label=Release)](https://github.com/Moyf/task-focus/releases) [![Stars](https://img.shields.io/github/stars/Moyf/task-focus?logo=github&label=Stars)](https://github.com/Moyf/task-focus/stargazers)
+[![Obsidian](https://img.shields.io/badge/Obsidian-Community%20plugin-483699?logo=obsidian&logoColor=white)](https://obsidian.md/plugins?id=task-decorator) [![Release](https://img.shields.io/github/v/release/Moyf/task-focus?label=Release)](https://github.com/Moyf/task-focus/releases) [![Stars](https://img.shields.io/github/stars/Moyf/task-focus?logo=github&label=Stars)](https://github.com/Moyf/task-focus/stargazers)
 
 [简体中文](README-zh.md) | [Detailed reference](docs/reference.md)
 
@@ -21,7 +21,7 @@ Focus on the next few tasks in Obsidian. Task Focus keeps your most immediate ta
 
 1. Install [Task Focus from Community plugins](https://obsidian.md/plugins?id=task-decorator) and enable it.
 2. In Task Focus settings, set **Tasks to focus on** (default: 3) and choose your **Task focus scope**.
-3. Use the desktop status bar or **Toggle task blur effect** command to reveal tasks whenever needed.
+3. Use the desktop status bar or **Toggle task blur effect** command to toggle blurring. Last-task dimming is independent.
 
 ### Per-note overrides
 
@@ -40,7 +40,7 @@ task_limit: 5
 | `task_limit` | Positive whole number |
 | `reveal_tasks` | `true` disables blur and last-task dimming |
 
-Property names can be customized. See the [detailed reference](docs/reference.md) for styling, properties, and existing Task Decorator settings.
+Property names can be customized. See the [detailed reference](docs/reference.md) for styling and property rules.
 
 ## Compatibility
 

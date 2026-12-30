@@ -62,7 +62,8 @@ export function addPropertyControls(createSetting: CreateSetting, plugin: Decora
 			const draftLimit = limit.inputEl.value;
 			pending = true;
 			failed = false;
-			button.setDisabled(true);
+			// ButtonComponent.setDisabled has a newer documented API floor.
+			button.buttonEl.disabled = true;
 			validate();
 			try {
 				await plugin.saveSettings(names);
@@ -72,7 +73,7 @@ export function addPropertyControls(createSetting: CreateSetting, plugin: Decora
 				new Notice(t('propertyNamesSaveFailed'));
 			} finally {
 				pending = false;
-				button.setDisabled(false);
+				button.buttonEl.disabled = false;
 				updateControls();
 			}
 		});

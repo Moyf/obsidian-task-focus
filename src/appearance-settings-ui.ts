@@ -1,4 +1,4 @@
-import { Notice, requireApiVersion, type Setting } from 'obsidian';
+import { Notice, requireApiVersion, type ExtraButtonComponent, type Setting } from 'obsidian';
 import { t } from './i18n';
 import type { MessageKey } from './i18n/en';
 import type DecoratorPlugin from './main';
@@ -59,6 +59,20 @@ function pickerPreview(row: HTMLElement, color: string, fallback: string): strin
 	} finally {
 		probe.remove();
 	}
+}
+
+// The icon and click APIs are available at our minimum version, but the
+// public tooltip method was added in 1.1. Keep the accessible native title on
+// earlier hosts instead of invoking an unavailable API.
+function configureResetButton(button: ExtraButtonComponent, label: string, action: () => Promise<void>): void {
+	button.setIcon('reset');
+	button.extraSettingsEl.setAttribute('aria-label', label);
+	if (requireApiVersion('1.1.0') && typeof button.setTooltip === 'function') {
+		button.setTooltip(label);
+	} else {
+		button.extraSettingsEl.setAttribute('title', label);
+	}
+	button.onClick(action);
 }
 
 function addColorControl(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[],
@@ -139,7 +153,9 @@ export function addColorInput(colorRow: Setting, plugin: DecoratorPlugin, sync: 
 			}
 		});
 	});
-	if (requireApiVersion('0.16.0') && typeof colorRow.addColorPicker === 'function') {
+	// The picker factory dates to 0.16, but its public value/change API
+	// requires 1.0. Older hosts retain the full text-based color control.
+	if (requireApiVersion('1.0.0') && typeof colorRow.addColorPicker === 'function') {
 		colorRow.addColorPicker(picker => {
 			const refreshText = refreshValue;
 			let syncing = false;
@@ -152,10 +168,12 @@ export function addColorInput(colorRow: Setting, plugin: DecoratorPlugin, sync: 
 				lastPreview = color;
 				const rgb = pickerPreview(colorRow.settingEl, color, fallback);
 				syncing = true;
-				try { picker.setValue(rgb); } finally { syncing = false; }
+				try {
+					if (requireApiVersion('1.0.0')) picker.setValue(rgb);
+				} finally { syncing = false; }
 			};
 			refreshValue();
-			picker.onChange(async value => {
+			if (requireApiVersion('1.0.0')) picker.onChange(async value => {
 				const color = normalizeColor(value);
 				if (!syncing && color && plugin.settings[enabledKey] && plugin.settings.highlightFirstTask) {
 					lastPreview = undefined;
@@ -165,7 +183,7 @@ export function addColorInput(colorRow: Setting, plugin: DecoratorPlugin, sync: 
 		});
 	}
 	colorRow.addExtraButton(button => {
-		button.setIcon('reset').setTooltip(t('resetColor') + ' · ' + t(pickerName)).onClick(() => commit(null));
+		configureResetButton(button, t('resetColor') + ' · ' + t(pickerName), () => commit(null));
 	});
 	refresh();
 }
@@ -225,7 +243,7 @@ export function addOpacity(create: CreateSetting, plugin: DecoratorPlugin, sync:
 		slider.sliderEl.addEventListener('input', () => { display(slider.getValue()); });
 		slider.onChange(save);
 		row.addExtraButton(button => {
-			button.setIcon('reset').setTooltip(t('resetOpacity') + ' · ' + t(key)).onClick(() => save(null));
+			configureResetButton(button, t('resetOpacity') + ' · ' + t(key), () => save(null));
 		});
 	});
 }

@@ -24,7 +24,7 @@ Start with the task count and scope, then choose whether to emphasize the first 
 - On Obsidian 1.13 and later, **Custom styles** opens separate pages for emphasized and dimmed tasks. The last focused task and blurred tasks have independent opacity sliders. Enable **Customize note properties** to open the property configuration page. Visible settings can be found through Obsidian settings search. Older versions show these controls inline.
 - **Customize note properties** is off by default and reveals both property settings groups when enabled. The configured note overrides still take effect when the groups are hidden.
 
-### Commands for the current list
+### Commands for the current list (upcoming; not included in 0.3.1)
 
 Put the cursor on a list item in the Markdown editor. The command works on the surrounding list block, even with a text selection. A blank line between top-level items ends the block. Each uninterrupted run of sibling tasks is sorted independently, including nested lists. Plain list items stay in place. Child items, indented continuation lines and fenced examples move with their parent. Use **Undo** once to undo the whole edit.
 
@@ -33,7 +33,7 @@ Put the cursor on a list item in the Markdown editor. The command works on the s
 
 Both commands recognize unordered checkbox items. Checked tasks (`[x]` or `[X]`), cancelled tasks (`[-]`) and tasks containing ✅ follow the open tasks. Tasks ending in ✅ form the final group. Fenced code and frontmatter are excluded.
 
-### Commands for the current note
+### Commands for the current note (upcoming; not included in 0.3.1)
 
 On Obsidian 1.4.4 or later, open a Markdown note and use the command palette. Each action changes one note override through Obsidian’s frontmatter API. Choose **Cancel** to leave the note untouched or **Follow global settings** to clear that override. Global preferences are unchanged. Obsidian may reformat the YAML when saving.
 
@@ -118,7 +118,7 @@ Run `node --test tests/i18n.test.mjs tests/settings-ui.test.mjs` after changes.
 
 ## Privacy and compatibility
 
-Task Focus runs locally in the Markdown editor. It does not send note contents or settings to any server, collect telemetry, require an account, or access files outside your vault. Blurred tasks remain editable. Only explicit list sorting and note override commands edit the note. The status bar toggle is desktop-only; the command and settings are available without it. Mobile has not yet been tested.
+Task Focus runs locally in the Markdown editor. It does not send note contents or settings to any server, collect telemetry, require an account, or access files outside your vault. Blurred tasks remain editable. Task Focus 0.3.1 changes visual styling and settings, not note content. The upcoming list sorting and note override commands will edit notes only when explicitly invoked. The status bar toggle is desktop-only; the command and settings are available without it. Mobile has not yet been tested.
 
 Licensed under [0-BSD](LICENSE), retaining the original Obsidian sample plugin copyright.
 

@@ -5,6 +5,10 @@ import { build } from 'esbuild';
 // Bundle the real settings tab with a tiny mocked Obsidian host. No vault,
 // installed plugin, browser API or external service is used by this test.
 async function loadHost(mode) {
+const version = mode === 'modern' ? '1.13.0' : mode === 'legacy' ? '0.15.0' : mode;
+const hasPickerFactory = mode !== 'legacy';
+const hasPickerValue = !['legacy', '0.16.0'].includes(mode);
+const hasTooltip = ['1.1.0', 'modern'].includes(mode);
 const { outputFiles } = await build({
 	stdin: { contents: 'export * from "./src/settings.ts"; export { catalogs } from "./src/i18n/index.ts";', resolveDir: process.cwd() },
 	bundle: true,
@@ -18,13 +22,18 @@ const { outputFiles } = await build({
 			builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
 				contents: `
 					class Element extends EventTarget {
-						value = ''; attributes = new Map(); children = []; hidden = false; textContent = ''; style = {};
+						value = ''; attributes = new Map(); children = []; hidden = false; disabled = false; textContent = ''; style = {};
 						createSpan() { return this.createDiv(); } createDiv() { const child = new Element(); this.children.push(child); return child; }
 						setAttribute(name, value) { this.attributes.set(name, value); }
 						empty() { this.children = []; }
 					}
 					export class PluginSettingTab { constructor(app) { this.containerEl = app.containerEl; } }
-					export function requireApiVersion() { return ${mode === 'modern'}; }
+					export function requireApiVersion(required) {
+						const current = '${version}'.split('.').map(Number);
+						const target = required.split('.').map(Number);
+						for (let i = 0; i < 3; i++) { if (current[i] !== target[i]) return current[i] > target[i]; }
+						return true;
+					}
 					export class Notice { constructor(message) { globalThis.testNotices.push(message); } }
 					export class Setting {
 						constructor(container) { container.children.push(this); this.controlEl = new Element(); this.nameEl = new Element(); this.descEl = new Element(); this.settingEl = new Element(); }
@@ -52,20 +61,20 @@ const { outputFiles } = await build({
 							callback(this.dropdown); return this;
 						}
 						addExtraButton(callback) {
-							this.button = { setIcon(icon){this.icon=icon;return this;},setTooltip(label){this.label=label;return this;},onClick(fn){this.click=fn;} };
+							this.button = { extraSettingsEl: new Element(), setIcon(icon){this.icon=icon;return this;}, ${hasTooltip ? 'setTooltip(label){this.label=label;return this;},' : ''} onClick(fn){this.click=fn;} };
 							callback(this.button); return this;
 						}
 						addButton(callback) {
 							this.button = {
 								buttonEl: new Element(),
 								setButtonText(label) { this.label = label; return this; },
-								setDisabled(value) { this.disabled = value; return this; },
+								${mode === 'modern' ? 'setDisabled(value) { this.buttonEl.disabled = value; return this; },' : ''}
 								onClick(callback) { this.click = callback; return this; },
 							};
 							callback(this.button); return this;
 						}
-						${mode === 'modern' ? `addColorPicker(callback) {
-							this.picker = { setValue(value) { this.value = value; return this; }, onChange(callback) { this.change = callback; return this; } };
+						${hasPickerFactory ? `addColorPicker(callback) {
+							this.picker = ${hasPickerValue ? '{ setValue(value) { this.value = value; return this; }, onChange(callback) { this.change = callback; return this; } }' : '{}'};
 							callback(this.picker); return this;
 						}` : ''}
 						addText(callback) {
@@ -96,7 +105,9 @@ function rows(container) {
 }
 function findRow(container, name) { return rows(container).find(row => row.name === name); }
 
-for (const mode of ['modern', 'legacy']) {
+for (const mode of ['modern', 'legacy', '0.16.0', '1.0.0', '1.1.0']) {
+const supportsPicker = ['modern','1.0.0','1.1.0'].includes(mode);
+const supportsTooltip = ['modern','1.1.0'].includes(mode);
 const { DecorationSettingTab, normalizeSettings, DEFAULT_SETTINGS, catalogs } = await loadHost(mode);
 const test = (name, fn) => nodeTest(name + ' (' + mode + ')', fn);
 
@@ -359,6 +370,36 @@ test('legacy control failure keeps reveal draft retryable, switches revert, unre
   assert.equal(apply.descEl.children[0].hidden, true);
 });
 
+test('property apply disables its native button while saving and restores on failure or success', async () => {
+  const { plugin, containerEl } = fixture({showCustomNoteProperties:true});
+  const find = name => findRow(containerEl, name);
+  for (const [rowName, keyName, settingKey] of [
+    ['Save property names', 'Scope property name', 'scopeProperty'],
+    ['Save reveal settings', 'Reveal all property name', 'metadataProperty'],
+  ]) {
+    const apply = find(rowName), key = find(keyName);
+    const original = plugin.settings[settingKey];
+    const save = plugin.saveSettings.bind(plugin);
+    let settleSave;
+    let calls = 0;
+    plugin.saveSettings = () => { calls++; return new Promise((resolve, reject) => { settleSave = reject; }); };
+    type(key.input, 'changed_property');
+    const pending = apply.button.click();
+    assert.equal(apply.button.buttonEl.disabled, true);
+    await apply.button.click();
+    assert.equal(calls, 1);
+    settleSave(new Error('disk unavailable'));
+    await pending;
+    assert.equal(apply.button.buttonEl.disabled, false);
+    assert.equal(plugin.settings[settingKey], original);
+    assert.equal(key.input.value, 'changed_property');
+    plugin.saveSettings = save;
+    await apply.button.click();
+    assert.equal(apply.button.buttonEl.disabled, false);
+    assert.equal(plugin.settings[settingKey], 'changed_property');
+  }
+});
+
 test('native sections or accessible legacy headings group every control exactly once', () => {
   const { containerEl, tab } = fixture();
   const expected = [
@@ -422,7 +463,7 @@ test('visible strings follow host locale, and localized edits retain literal key
   try {
     for (const language of ['zh', 'zh-TW', 'ja', 'en', 'de', 'zh-CN']) {
       globalThis.testLanguage = language;
-      const locale = mode === 'legacy' ? 'en' : language === 'zh-CN' ? 'zh' : language === 'de' ? 'en' : language;
+      const locale = mode !== 'modern' ? 'en' : language === 'zh-CN' ? 'zh' : language === 'de' ? 'en' : language;
       const catalog = catalogs[locale];
       const want = {
         groups: groupKeys.map(([heading, rowKeys]) => [heading === undefined ? undefined : catalog[heading], rowKeys.map(key => catalog[key])]),
@@ -572,7 +613,8 @@ test('first-task optional colors and style controls follow committed emphasis, r
   type(textRow.input, '#12345'); enter(textRow.input); await settle();
   assert.equal(plugin.settings.firstTaskTextColor, 'var(--MyAccent)');
   await textRow.button.click();
-  if (mode === 'modern') {
+  assert.equal(Boolean(textRow.picker), supportsPicker);
+  if (supportsPicker) {
     await textRow.picker.change('#ABCDEF');
   } else {
     type(textRow.input, 'red; position:absolute');
@@ -584,14 +626,21 @@ test('first-task optional colors and style controls follow committed emphasis, r
   assert.equal(plugin.settings.firstTaskTextColor, '#abcdef');
   const save = plugin.saveSettings.bind(plugin);
   plugin.saveSettings = async () => { throw new Error('disk unavailable'); };
-  if (mode === 'modern') await textRow.picker.change('#aabbcc');
+  if (supportsPicker) await textRow.picker.change('#aabbcc');
   else { type(textRow.input, '#aabbcc'); enter(textRow.input); await settle(); }
   assert.equal(plugin.settings.firstTaskTextColor, '#abcdef');
-  assert.equal(mode === 'modern' ? textRow.picker.value : textRow.input.value, '#abcdef');
+  assert.equal(supportsPicker ? textRow.picker.value : textRow.input.value, '#abcdef');
   plugin.saveSettings = save;
   await textRow.button.click();
   assert.equal(plugin.settings.firstTaskTextColor, null);
   assert.equal(textRow.desc, catalogs.en.colorDefault);
+  for (const row of [textRow, find('First task background color'), find('Background opacity'), find('Last focused task opacity'), find('Blurred task opacity')]) {
+    const label = row.button.extraSettingsEl.attributes.get('aria-label');
+    assert.ok(label);
+    assert.equal(row.button.icon, 'reset');
+    if (supportsTooltip) assert.equal(row.button.label, label);
+    else assert.equal(row.button.extraSettingsEl.attributes.get('title'), label);
+  }
   await find('Use background color').toggle.change(false);
   assert.equal(hidden('First task background color'), true);
   await find('Bold first task').toggle.change(true);

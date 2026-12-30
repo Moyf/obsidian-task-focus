@@ -70,7 +70,8 @@ export function addRevealControls(createSetting: CreateSetting, plugin: Decorato
 				: draftValue === 'false' ? false : draftValue === 'true' || !draftValue ? true : draftValue;
 			pending = true;
 			failed = false;
-			button.setDisabled(true);
+			// ButtonComponent.setDisabled has a newer documented API floor.
+			button.buttonEl.disabled = true;
 			updateControls();
 			try {
 				await plugin.saveSettings({ metadataProperty, metadataValue });
@@ -80,7 +81,7 @@ export function addRevealControls(createSetting: CreateSetting, plugin: Decorato
 				new Notice(t('revealSaveFailed'));
 			} finally {
 				pending = false;
-				button.setDisabled(false);
+				button.buttonEl.disabled = false;
 				updateControls();
 			}
 		});

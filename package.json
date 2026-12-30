@@ -26,6 +26,11 @@
 		"typescript-eslint": "8.35.1",
 		"yaml": "2.9.1"
 	},
+	"overrides": {
+		"obsidian": {
+			"moment": "2.31.0"
+		}
+	},
 	"dependencies": {
 		"@codemirror/language": "6.11.3",
 		"@codemirror/state": "6.5.0",

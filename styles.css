@@ -79,17 +79,17 @@
     border-color: var(--text-error);
 }
 
-.task-focus-settings .setting-item-control:has(input[type="color"]) {
+.task-focus-settings .setting-item-control.task-focus-control-color {
     flex: 1 1 22em;
 }
 
-.task-focus-settings .setting-item-control:has(input[type="color"]) input[type="text"] {
+.task-focus-settings .setting-item-control.task-focus-control-color input[type="text"] {
     flex: 1 1 9em;
     min-width: 0;
 }
 
 /* Keep a single live percentage on hosts that also inject a raw value. */
-.task-focus-settings .setting-item-control:has(.task-focus-percent) .slider-value {
+.task-focus-settings .setting-item-control.task-focus-control-range .slider-value {
     display: none;
 }
 
@@ -105,7 +105,7 @@
     font-variant-numeric: tabular-nums;
 }
 
-.task-focus-settings .setting-group:has(.setting-item[hidden]):not(:has(.setting-item:not([hidden], .setting-item-heading))) {
+.task-focus-settings .setting-group.task-focus-empty-group {
     display: none;
 }
 
@@ -115,19 +115,19 @@
     text-align: end;
 }
 
-.task-focus-settings .setting-item:has(input[type="number"], select) {
+.task-focus-settings .setting-item.task-focus-row-compact {
     flex-direction: row;
     align-items: center;
 }
 
-.task-focus-settings .setting-item-control:has(input[type="number"], select) {
+.task-focus-settings .setting-item-control.task-focus-control-compact {
     flex: 0 0 auto;
     width: auto;
     justify-content: flex-end;
 }
 
 @container (max-width: 360px) {
-    .task-focus-settings .setting-item:has(input[type="range"]) {
+    .task-focus-settings .setting-item.task-focus-row-range {
         flex-direction: column;
         align-items: flex-start;
         gap: var(--size-4-2, 8px);
@@ -135,12 +135,12 @@
 }
 
 @container (max-width: 540px) {
-    .task-focus-settings .setting-item:has(input[type="text"]) {
+    .task-focus-settings .setting-item.task-focus-row-text {
         flex-direction: column;
         align-items: stretch;
         gap: var(--size-4-2, 8px);
     }
-    .task-focus-settings .setting-item .setting-item-control:has(input[type="text"]) {
+    .task-focus-settings .setting-item .setting-item-control.task-focus-control-text {
         flex: 0 0 auto;
         justify-content: flex-start;
         width: 100%;

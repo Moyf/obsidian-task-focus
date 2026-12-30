@@ -4,6 +4,7 @@ import type { MessageKey } from './i18n/en';
 import type DecoratorPlugin from './main';
 import type { CreateSetting } from './setting-section';
 import { normalizeColor } from './settings-values';
+import { markSettingLayout } from './settings-layout';
 
 type StaticKey = Exclude<MessageKey, 'countInvalid'>;
 type BooleanKey = 'showCustomNoteProperties' | 'firstTaskTextColorEnabled'
@@ -49,13 +50,16 @@ function pickerPreview(row: HTMLElement, color: string, fallback: string): strin
 	if (color.startsWith('#')) {
 		return color.length <= 5 ? color.slice(0, 4).replace(/[\da-f]/gi, '$&$&') : color.slice(0, 7);
 	}
-	if (typeof getComputedStyle !== 'function') return fallback;
-	const probe = row.ownerDocument.createElement('span');
-	probe.style.color = color.slice(0, -1) + ', ' + fallback + ')';
-	row.appendChild(probe);
+	const view = row.ownerDocument.defaultView;
+	if (!view) return fallback;
+	const probe = row.createSpan();
 	try {
-		const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(getComputedStyle(probe).color);
-		return rgb ? '#' + rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, '0')).join('') : fallback;
+		probe.style.color = color.slice(0, -1) + ', ' + fallback + ')';
+		const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(view.getComputedStyle(probe).color);
+		if (!rgb) return fallback;
+		return '#' + rgb.slice(1).map(channel => ('0' + Number(channel).toString(16)).slice(-2)).join('');
+	} catch {
+		return fallback;
 	} finally {
 		probe.remove();
 	}
@@ -118,6 +122,7 @@ export function addColorInput(colorRow: Setting, plugin: DecoratorPlugin, sync: 
 		}
 	}
 	colorRow.addText(text => {
+		markSettingLayout(colorRow, 'text');
 		text.setPlaceholder('#RGB / var(--color-accent)');
 		const input = text.inputEl;
 		input.setAttribute('aria-label', t(pickerName));
@@ -157,6 +162,7 @@ export function addColorInput(colorRow: Setting, plugin: DecoratorPlugin, sync: 
 	// requires 1.0. Older hosts retain the full text-based color control.
 	if (requireApiVersion('1.0.0') && typeof colorRow.addColorPicker === 'function') {
 		colorRow.addColorPicker(picker => {
+			markSettingLayout(colorRow, 'color');
 			const refreshText = refreshValue;
 			let syncing = false;
 			let lastPreview: string | undefined;
@@ -205,6 +211,7 @@ export function addOpacity(create: CreateSetting, plugin: DecoratorPlugin, sync:
 	const row = create().setName(t(key));
 	visibleWhen(row, sync, show);
 	row.addSlider(slider => {
+		markSettingLayout(row, 'range');
 		const output = row.controlEl.createSpan('task-focus-percent');
 		slider.setLimits(0, 100, 1);
 		slider.sliderEl.setAttribute('aria-label', t(key));
@@ -217,8 +224,8 @@ export function addOpacity(create: CreateSetting, plugin: DecoratorPlugin, sync:
 		const refresh = () => {
 			if (pending) return;
 			const custom = key === 'backgroundOpacity' && plugin.settings.firstTaskBackgroundColor;
-			const css = typeof getComputedStyle === 'function'
-				? getComputedStyle(row.settingEl).getPropertyValue('--task-focus-default-' + key) : '';
+			const view = row.settingEl.ownerDocument.defaultView;
+			const css = view?.getComputedStyle(row.settingEl).getPropertyValue('--task-focus-default-' + key) ?? '';
 			const value = plugin.settings[key] ?? (custom ? 100 : parseInt(css, 10) || fallback);
 			slider.setValue(value);
 			display(value);

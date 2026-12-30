@@ -10,7 +10,7 @@ const hasPickerFactory = mode !== 'legacy';
 const hasPickerValue = !['legacy', '0.16.0'].includes(mode);
 const hasTooltip = ['1.1.0', 'modern'].includes(mode);
 const { outputFiles } = await build({
-	stdin: { contents: 'export * from "./src/settings.ts"; export { catalogs } from "./src/i18n/index.ts";', resolveDir: process.cwd() },
+	stdin: { contents: 'export * from "./src/settings.ts"; export { catalogs } from "./src/i18n/index.ts"; export { Setting as FixtureSetting } from "obsidian";', resolveDir: process.cwd() },
 	bundle: true,
 	write: false,
 	format: 'esm',
@@ -23,6 +23,8 @@ const { outputFiles } = await build({
 				contents: `
 					class Element extends EventTarget {
 						value = ''; attributes = new Map(); children = []; hidden = false; disabled = false; textContent = ''; style = {};
+						ownerDocument = { defaultView: null };
+						classes = new Set(); classList = { add: name => this.classes.add(name), contains: name => this.classes.has(name), toggle: (name, flag) => { if (flag) this.classes.add(name); else this.classes.delete(name); } };
 						createSpan() { return this.createDiv(); } createDiv() { const child = new Element(); this.children.push(child); return child; }
 						setAttribute(name, value) { this.attributes.set(name, value); }
 						empty() { this.children = []; }
@@ -88,7 +90,8 @@ const { outputFiles } = await build({
 						}
 					}
 					${mode === 'modern' ? `export function getLanguage() { return globalThis.testLanguage; } export class SettingGroup {
-						constructor(container) { this.group = true; this.children = []; container.children.push(this); }
+						constructor(container) { this.group = true; this.children = []; container.children.push(this); this.classes = new Set(); this.classList = {toggle: (name, flag) => { if (flag) this.classes.add(name); else this.classes.delete(name); }, contains: name => this.classes.has(name)}; }
+						querySelector(selector) { return this.children.find(row => selector === '.setting-item[hidden]' ? row.settingEl.hidden : !row.settingEl.hidden && !row.heading) ?? null; }
 						setHeading(heading) { this.heading = heading; return this; }
 						addSetting(callback) { callback(new Setting(this)); return this; }
 					}` : ''}
@@ -108,12 +111,12 @@ function findRow(container, name) { return rows(container).find(row => row.name 
 for (const mode of ['modern', 'legacy', '0.16.0', '1.0.0', '1.1.0']) {
 const supportsPicker = ['modern','1.0.0','1.1.0'].includes(mode);
 const supportsTooltip = ['modern','1.1.0'].includes(mode);
-const { DecorationSettingTab, normalizeSettings, DEFAULT_SETTINGS, catalogs } = await loadHost(mode);
+const { DecorationSettingTab, normalizeSettings, DEFAULT_SETTINGS, catalogs, FixtureSetting } = await loadHost(mode);
 const test = (name, fn) => nodeTest(name + ' (' + mode + ')', fn);
 
 function fixture(initial = {}) {
 	globalThis.testNotices = [];
-	const containerEl = { addClass() {}, children: [], empty() { this.children = []; }, createDiv() { const wrapper = {wrapper:true, children:[], hidden:false, style:{}}; this.children.push(wrapper); return wrapper; } };
+	const containerEl = { addClass() {}, children: [], empty() { this.children = []; }, createDiv() { const wrapper = {wrapper:true, children:[], hidden:false, style:{}}; this.children.push(wrapper); return wrapper; }, querySelectorAll() { return this.children.flatMap(row => row.group ? [row] : row.wrapper ? row.children.filter(child => child.group) : []); } };
 	const plugin = {
 		settings: {...DEFAULT_SETTINGS, ...initial},
 		saves: [],
@@ -560,6 +563,15 @@ test('searchable pages follow the switches and keep the count compact and numeri
   assert.deepEqual(dim.items[0].items.filter(item => item.visible()).map(item => item.name), ['Last focused task opacity']);
   plugin.settings.fadeLastTask = false;
   assert.equal(dim.visible(), false);
+  assert.equal(styles.visible(), false);
+  assert.equal(first.items[0].visible(), false);
+  assert.equal(dim.items[0].visible(), false);
+  plugin.settings.highlightFirstTask = true;
+  assert.equal(styles.visible(), true);
+  assert.equal(first.items[0].visible(), true);
+  plugin.settings.showCustomNoteProperties = false;
+  assert.equal(properties.items[0].visible(), false);
+  assert.equal(properties.items[1].visible(), false);
 });
 
 test('custom note control visibility is default off, persists across reopen, and failed save does not expose or lose controls', async () => {
@@ -591,6 +603,57 @@ test('custom note control visibility is default off, persists across reopen, and
   tab.hide(); tab.display();
   assert.equal(wrapper().hidden, false);
   assert.equal(find('Customize note properties').toggle.value, true);
+});
+
+test('layout markers belong to created controls, and legacy native group hides and reappears exactly', async () => {
+  const { plugin, tab, containerEl } = fixture({showCustomNoteProperties:true});
+  const find = name => findRow(containerEl, name);
+  const check = (name, kind) => {
+    assert.ok(find(name).settingEl.classList.contains('task-focus-row-' + kind), name);
+    assert.ok(find(name).controlEl.classList.contains('task-focus-control-' + kind), name);
+  };
+  check('Tasks to focus on', 'compact'); check('Task focus scope', 'compact');
+  assert.equal(find('Tasks to focus on').settingEl.classList.contains('task-focus-row-text'), false);
+  for (const name of ['First task text color','First task background color','Scope property name','Limit property name','Reveal all property name','Reveal all property value']) check(name,'text');
+  for (const name of ['Background opacity','Last focused task opacity','Blurred task opacity']) check(name,'range');
+  assert.equal(find('First task background color').controlEl.classList.contains('task-focus-control-color'), supportsPicker);
+  if (mode === 'modern') {
+    const group = () => containerEl.children.find(row => row.heading === catalogs.en.stylesGroup);
+    assert.equal(group().classList.contains('task-focus-empty-group'), false);
+    for (const name of ['Emphasize first task', 'Fade last focused task', 'Blur tasks beyond the limit']) await find(name).toggle.change(false);
+    assert.equal(group().classList.contains('task-focus-empty-group'), true);
+    await find('Fade last focused task').toggle.change(true);
+    assert.equal(group().classList.contains('task-focus-empty-group'), false);
+    tab.hide(); tab.display();
+    assert.equal(group().classList.contains('task-focus-empty-group'), false);
+  }
+});
+
+test('declarative controls remain isolated across rendered setting groups and dispose on close', async () => {
+  const { plugin, tab } = fixture({showCustomNoteProperties:true});
+  const [main,, notes] = tab.getSettingDefinitions();
+  const create = () => new FixtureSetting({children:[]});
+  const count = create();
+  const disposeCount = main.items[0].render(count, {});
+  assert.ok(count.controlEl.classList.contains('task-focus-control-compact'));
+  const group = notes.items[1].items[1];
+  const a = [], b = [], cleanA = [], cleanB = [];
+  const parentA = {}, parentB = {};
+  for (const definition of group.items) {
+    const left = create(), right = create(); a.push(left); b.push(right);
+    cleanA.push(definition.render(left,parentA)); cleanB.push(definition.render(right,parentB));
+  }
+  for (const row of [a[0],a[1],b[0],b[1]]) assert.ok(row.controlEl.classList.contains('task-focus-control-text'));
+  type(a[0].input, 'local_scope');
+  await a[2].button.click();
+  assert.equal(plugin.settings.scopeProperty, 'local_scope');
+  assert.equal(b[0].input.value, 'local_scope');
+  cleanA.forEach(fn => fn()); disposeCount();
+  await plugin.saveSettings({scopeProperty:'external_scope',displayTaskNumber:7});
+  assert.equal(a[0].input.value, 'local_scope');
+  assert.equal(count.input.value, '3');
+  assert.equal(b[0].input.value, 'external_scope');
+  cleanB.forEach(fn => fn());
 });
 
 test('first-task optional colors and style controls follow committed emphasis, reset to default, and retain settings', async () => {

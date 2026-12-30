@@ -7,6 +7,7 @@ import { addPropertyControls } from './property-settings-ui';
 import { addAppearanceControls, addDisplaySwitches, addRevealControls } from './legacy-settings-ui';
 import { createSettingSection } from './setting-section';
 import { bindBooleanSetting } from './appearance-settings-ui';
+import { markSettingLayout, refreshOwnedSettingGroups } from './settings-layout';
 
 export { DEFAULT_SETTINGS, normalizeSettings } from './settings-values';
 export type { DecoratorPluginSettings } from './settings-values';
@@ -33,6 +34,9 @@ export class DecorationSettingTab extends PluginSettingTab {
 		// The pinned Obsidian 1.10 types predate the declarative API.
 		const tab = this as this & { refreshDomState?: () => void };
 		tab.refreshDomState?.();
+		// The legacy display path owns these groups; declarative pages use the
+		// host's visibility predicates instead, including in other windows.
+		if (this.syncCommittedControls.length) refreshOwnedSettingGroups(this.containerEl);
 	}
 
 	hide(): void {
@@ -66,7 +70,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 		addRevealControls(reveal, this.plugin, this.syncCommittedControls);
 		const properties = createSettingSection(propertyControls, t('propertiesGroup'));
 		addPropertyControls(properties, this.plugin, this.syncCommittedControls);
-
+		refreshOwnedSettingGroups(containerEl);
 	}
 
 	private renderCount(countSetting: Setting, sync: (() => void)[]): void {
@@ -78,6 +82,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 			text.setPlaceholder('3').setValue(String(this.plugin.settings.displayTaskNumber));
 			const input = text.inputEl;
 			input.type = 'number';
+			markSettingLayout(countSetting, 'compact');
 			input.min = '1';
 			input.step = '1';
 			input.inputMode = 'numeric';
@@ -156,6 +161,7 @@ export class DecorationSettingTab extends PluginSettingTab {
 			.setName(t('scopeName'))
 			.setDesc(t('scopeDesc'))
 			.addDropdown(dropdown => {
+				markSettingLayout(scopeSetting, 'compact');
 				let revision = 0;
 				let pending = false;
 				sync.push(() => {

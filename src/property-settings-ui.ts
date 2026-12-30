@@ -3,25 +3,24 @@ import { Notice, type TextComponent } from 'obsidian';
 import type { CreateSetting } from './setting-section';
 import type DecoratorPlugin from './main';
 import { DEFAULT_SETTINGS, parsePropertyNames } from './settings-values';
+import { markSettingLayout } from './settings-layout';
 
 /** One atomic edit for both names permits swapping them without a collision. */
 export function addPropertyControls(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
 	let scope!: TextComponent;
 	let limit!: TextComponent;
-	createSetting()
-		.setName(t('scopePropertyName'))
-		.setDesc(t('scopePropertyDesc'))
-		.addText(text => {
-			scope = text;
-			text.setPlaceholder(DEFAULT_SETTINGS.scopeProperty).setValue(plugin.settings.scopeProperty);
-		});
-	createSetting()
-		.setName(t('limitPropertyName'))
-		.setDesc(t('limitPropertyDesc'))
-		.addText(text => {
-			limit = text;
-			text.setPlaceholder(DEFAULT_SETTINGS.limitProperty).setValue(plugin.settings.limitProperty);
-		});
+	const scopeRow = createSetting().setName(t('scopePropertyName')).setDesc(t('scopePropertyDesc'));
+	scopeRow.addText(text => {
+		markSettingLayout(scopeRow, 'text');
+		scope = text;
+		text.setPlaceholder(DEFAULT_SETTINGS.scopeProperty).setValue(plugin.settings.scopeProperty);
+	});
+	const limitRow = createSetting().setName(t('limitPropertyName')).setDesc(t('limitPropertyDesc'));
+	limitRow.addText(text => {
+		markSettingLayout(limitRow, 'text');
+		limit = text;
+		text.setPlaceholder(DEFAULT_SETTINGS.limitProperty).setValue(plugin.settings.limitProperty);
+	});
 	scope.inputEl.setAttribute('aria-label', t('scopePropertyName'));
 	limit.inputEl.setAttribute('aria-label', t('limitPropertyName'));
 	const applyRow = createSetting()

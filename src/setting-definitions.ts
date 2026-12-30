@@ -30,12 +30,13 @@ interface Group {
 	type: 'group';
 	heading?: string;
 	cls: string;
+	visible?: Visible;
 	items: (Row | Page)[];
 }
 
 export function buildDefinitions(plugin: DecoratorPlugin, active: Set<Sync>, count: Render, scope: Render): Group[] {
-	const group = (items: (Row | Page)[], heading?: Key): Group => ({
-		type: 'group', cls: 'task-focus-settings', heading: heading && t(heading), items,
+	const group = (items: (Row | Page)[], heading?: Key, visible?: Visible): Group => ({
+		type: 'group', cls: 'task-focus-settings', heading: heading && t(heading), visible, items,
 	});
 	const row = (name: Key, desc: Key | undefined, bind: Render, visible?: Visible, aliases?: string[]): Row => ({
 		name: t(name), desc: desc && t(desc), visible, aliases,
@@ -57,6 +58,7 @@ export function buildDefinitions(plugin: DecoratorPlugin, active: Set<Sync>, cou
 	const background = () => first() && plugin.settings.firstTaskBackgroundEnabled;
 	const last = () => plugin.settings.fadeLastTask;
 	const blur = () => plugin.settings.enableTaskFade;
+	const dim = () => last() || blur();
 	const properties = () => plugin.settings.showCustomNoteProperties;
 
 	// Paired text fields share validation and one atomic Apply. Keep each row
@@ -85,7 +87,7 @@ export function buildDefinitions(plugin: DecoratorPlugin, active: Set<Sync>, cou
 					if (rows.get(index) === setting) rows.delete(index);
 				};
 			},
-		})), heading);
+		})), heading, properties);
 	}
 
 	return [
@@ -108,13 +110,13 @@ export function buildDefinitions(plugin: DecoratorPlugin, active: Set<Sync>, cou
 						{ addColorInput(setting, plugin, sync, 'firstTaskBackgroundEnabled', 'firstTaskBackgroundColor', 'firstBackgroundPicker', '#e7946d'); }, background),
 					opacity('backgroundOpacity', 34, background),
 					toggle('firstBoldName', undefined, 'firstTaskBold', 'firstStyleSaveFailed', first),
-				])],
+				], undefined, first)],
 			},
 			{
-				type: 'page', name: t('dimPage'), desc: t('dimPageDesc'), visible: () => last() || blur(),
-				items: [group([opacity('lastTaskOpacity', 60, last), opacity('fadeOpacity', 30, blur)])],
+				type: 'page', name: t('dimPage'), desc: t('dimPageDesc'), visible: dim,
+				items: [group([opacity('lastTaskOpacity', 60, last), opacity('fadeOpacity', 30, blur)], undefined, dim)],
 			},
-		], 'stylesGroup'),
+		], 'stylesGroup', () => first() || dim()),
 		group([
 			toggle('customPropertiesName', 'customPropertiesDesc', 'showCustomNoteProperties', 'customPropertiesSaveFailed'),
 			{

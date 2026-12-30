@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-task-focus",
-	"version": "0.3.1",
+	"version": "0.3.2",
 	"description": "Highlight important tasks and dim other tasks in the editor.",
 	"main": "main.js",
 	"type": "module",

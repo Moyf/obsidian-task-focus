@@ -4,6 +4,7 @@ import type { CreateSetting } from './setting-section';
 import type DecoratorPlugin from './main';
 import { DEFAULT_SETTINGS } from './settings-values';
 import { addFirstTaskAppearanceControls, addOpacity, bindBooleanSetting } from './appearance-settings-ui';
+import { markSettingLayout } from './settings-layout';
 
 export function addDisplaySwitches(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
 	const first = createSetting().setName(t('firstName')).setDesc(t('firstDesc'));
@@ -24,18 +25,18 @@ export function addAppearanceControls(createSetting: CreateSetting, plugin: Deco
 export function addRevealControls(createSetting: CreateSetting, plugin: DecoratorPlugin, sync: (() => void)[]): void {
 	let property!: TextComponent;
 	let value!: TextComponent;
-	createSetting().setName(t('revealPropertyName'))
-		.setDesc(t('revealPropertyDesc'))
-		.addText(text => {
-			property = text;
-			text.setPlaceholder(DEFAULT_SETTINGS.metadataProperty).setValue(plugin.settings.metadataProperty);
-		});
-	createSetting().setName(t('revealValueName'))
-		.setDesc(t('revealValueDesc'))
-		.addText(text => {
-			value = text;
-			text.setPlaceholder('true').setValue(String(plugin.settings.metadataValue));
-		});
+	const propertyRow = createSetting().setName(t('revealPropertyName')).setDesc(t('revealPropertyDesc'));
+	propertyRow.addText(text => {
+		markSettingLayout(propertyRow, 'text');
+		property = text;
+		text.setPlaceholder(DEFAULT_SETTINGS.metadataProperty).setValue(plugin.settings.metadataProperty);
+	});
+	const valueRow = createSetting().setName(t('revealValueName')).setDesc(t('revealValueDesc'));
+	valueRow.addText(text => {
+		markSettingLayout(valueRow, 'text');
+		value = text;
+		text.setPlaceholder('true').setValue(String(plugin.settings.metadataValue));
+	});
 	property.inputEl.setAttribute('aria-label', t('revealPropertyName'));
 	value.inputEl.setAttribute('aria-label', t('revealValueName'));
 
